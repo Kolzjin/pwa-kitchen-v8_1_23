@@ -1,0 +1,3671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>PWA Kitchen — GitHub Deployer &amp; File Studio</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f242c;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --copper: #da7238;
+      --copper-soft: rgba(218, 114, 56, 0.14);
+      --sky: #56b6ff;
+      --accent: #2f81f7;
+      --accent-hover: #388bfd;
+      --green: #3fb950;
+      --green-bg: rgba(63, 185, 80, 0.12);
+      --amber: #d29922;
+      --amber-bg: rgba(210, 153, 34, 0.12);
+      --red: #f85149;
+      --red-bg: rgba(248, 81, 73, 0.12);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    .wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 18px 16px 56px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .brand img {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      border: 1px solid rgba(218, 114, 56, 0.35);
+    }
+    .brand h1 {
+      font-size: 1.18rem;
+      margin: 0;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+    .brand .sub {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .ver-badge {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(218, 114, 56, 0.45);
+      background: var(--copper-soft);
+      color: #f3a476;
+    }
+    .ver-badge.populated,
+    .repo-ver.populated {
+      color: var(--green);
+      border-color: rgba(63, 185, 80, 0.45);
+      background: var(--green-bg);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button.pill, .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    button.pill:hover {
+      border-color: var(--sky);
+      color: var(--text);
+    }
+    .pill.ok { color: var(--green); border-color: rgba(63,185,80,0.4); background: var(--green-bg); }
+    .pill.dry { color: var(--amber); border-color: rgba(210,153,34,0.4); background: var(--amber-bg); }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* Single-row Tab Bar */
+    .tab-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 5px;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 12px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
+    }
+    .tab-btn:hover:not(:disabled) {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .tab-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: rgba(86, 182, 255, 0.45);
+      box-shadow: inset 0 -2px 0 var(--sky);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    button {
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 500;
+      padding: 7px 13px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover:not(:disabled) { border-color: #586069; background: #262c36; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    button.copper {
+      background: #b85823;
+      border-color: var(--copper);
+      color: #fff;
+    }
+    button.copper:hover:not(:disabled) { background: var(--copper); }
+    button.danger {
+      color: var(--red);
+      border-color: rgba(248, 81, 73, 0.35);
+      background: var(--red-bg);
+    }
+    button.danger:hover:not(:disabled) { background: rgba(248, 81, 73, 0.22); }
+    button.sm { padding: 5px 10px; font-size: 0.8rem; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 780px) {
+      .grid { grid-template-columns: 1fr; }
+      .tab-btn { font-size: 0.8rem; padding: 8px 6px; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 0.96rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .dropzone {
+      border: 1.5px dashed var(--border);
+      border-radius: 8px;
+      padding: 22px 16px;
+      text-align: center;
+      background: rgba(255,255,255,0.01);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover, .dropzone.drag {
+      border-color: var(--sky);
+      background: rgba(86, 182, 255, 0.06);
+    }
+    .dropzone strong { display: block; font-size: 0.92rem; margin-bottom: 4px; }
+    .dropzone small { color: var(--muted); font-size: 0.8rem; }
+
+    .checks {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      flex-wrap: nowrap;
+      gap: 6px;
+      margin-top: 12px;
+      overflow-x: auto;
+    }
+    .badge {
+      font-size: 0.75rem;
+      font-family: var(--mono);
+      padding: 3px 8px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    .badge.pass { color: var(--green); border-color: rgba(63,185,80,0.4); background: var(--green-bg); }
+    .badge.warn { color: var(--amber); border-color: rgba(210,153,34,0.4); background: var(--amber-bg); }
+
+    .field { margin-top: 12px; }
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    input[type="text"], input[type="password"], textarea, select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.85rem;
+    }
+    textarea {
+      resize: vertical;
+      min-height: 60px;
+      font-family: var(--sans);
+      font-size: 0.82rem;
+    }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--sky); }
+
+    .row-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .log {
+      margin-top: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: var(--muted);
+      max-height: 155px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .log .ok { color: var(--green); }
+    .log .err { color: var(--red); }
+    .log .info { color: #79c0ff; }
+
+    .repo-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 460px;
+      overflow-y: auto;
+    }
+    .repo-item, .fs-row {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .repo-item {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .repo-item.compact {
+      padding: 8px 10px;
+      gap: 6px;
+    }
+    .repo-item.selected {
+      border-color: var(--sky);
+      background: rgba(86, 182, 255, 0.06);
+    }
+    .repo-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .repo-name {
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .repo-ver {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid rgba(218, 114, 56, 0.35);
+      color: #f3a476;
+      background: var(--copper-soft);
+    }
+    .pages-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pages-status.live {
+      color: var(--green);
+      border-color: rgba(63, 185, 80, 0.45);
+      background: var(--green-bg);
+    }
+    .pages-status.building {
+      color: var(--amber);
+      border-color: rgba(210, 153, 34, 0.45);
+      background: var(--amber-bg);
+    }
+    .pages-status.err {
+      color: var(--red);
+      border-color: rgba(248, 81, 73, 0.45);
+      background: var(--red-bg);
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+    .pages-status.building .pulse {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulseDot 1.1s infinite ease-in-out;
+    }
+    .live-banner {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.82rem;
+    }
+    .live-banner.building {
+      display: flex;
+      border-color: rgba(210, 153, 34, 0.45);
+      background: var(--amber-bg);
+      color: #f2cc60;
+    }
+    .live-banner.live {
+      display: flex;
+      border-color: rgba(63, 185, 80, 0.5);
+      background: var(--green-bg);
+      color: var(--green);
+    }
+    .repo-url {
+      font-size: 0.75rem;
+      color: var(--muted);
+      word-break: break-all;
+    }
+    .repo-btns {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .repo-long-menu {
+      display: none;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .repo-long-menu.open {
+      display: flex;
+    }
+
+    .empty {
+      color: var(--muted);
+      font-size: 0.84rem;
+      text-align: center;
+      padding: 28px 12px;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+    }
+
+    /* Full-width Touch-Friendly Directory & Folder Manager */
+    .dir-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .breadcrumbs {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
+    .crumb {
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid transparent;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .crumb.drop-target {
+      border-color: var(--sky);
+      background: rgba(86, 182, 255, 0.16);
+    }
+    .ctx-top-menu {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .ctx-top-menu .ctx-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .selection-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 10px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background:
+        linear-gradient(rgba(86, 182, 255, 0.12), rgba(86, 182, 255, 0.12)),
+        var(--surface);
+      border: 1px solid rgba(86, 182, 255, 0.45);
+      margin-bottom: 12px;
+      position: sticky;
+      top: 6px;
+      z-index: 20;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    }
+    .selection-bar .sel-name {
+      flex: 1 1 100%;
+      min-width: 0;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .selection-bar .sel-name strong { color: var(--text); font-weight: 600; }
+    .selection-bar.active {
+      display: flex;
+    }
+    .drag-ghost {
+      position: fixed;
+      pointer-events: none;
+      z-index: 2000;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--sky);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.6);
+      transform: translate(-50%, -120%);
+    }
+    .fs-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .fs-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      min-height: 52px;
+      border-radius: 9px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .fs-row.folder {
+      border-color: rgba(218, 114, 56, 0.32);
+    }
+    .fs-row.open-folder {
+      background: rgba(218, 114, 56, 0.08);
+      border-color: var(--copper);
+    }
+    .fs-row.selected {
+      border-color: var(--sky);
+      background: rgba(86, 182, 255, 0.12);
+    }
+    .fs-row.dragging {
+      opacity: 0.45;
+    }
+    .fs-row.drag-over {
+      border-color: var(--green);
+      background: var(--green-bg);
+    }
+    .fs-main {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+    .fs-icon {
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      width: 28px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .fs-name {
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      word-break: break-all;
+    }
+    .fs-meta {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .fs-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    dialog.modal-box {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      margin: 0;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      width: min(460px, 92vw);
+      z-index: 1000;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
+    }
+    dialog.modal-box::backdrop {
+      background: rgba(0, 0, 0, 0.65);
+    }
+    .modal-backdrop-fallback {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 999;
+      display: none;
+    }
+    .modal-backdrop-fallback.open {
+      display: block;
+    }
+    dialog h3 { margin: 0 0 8px; font-size: 1rem; }
+    dialog p { margin: 0 0 12px; font-size: 0.83rem; color: var(--muted); }
+    .checkline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.82rem;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .modal-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="modalFallbackBackdrop" class="modal-backdrop-fallback"></div>
+
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <img src="./icon-192.png" alt="PWA Kitchen icon" />
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h1>PWA Kitchen</h1>
+            <span id="appVersionBadge" class="ver-badge populated">v8.1.23</span>
+          </div>
+          <div class="header-actions" style="margin-top:6px;">
+            <button id="connPill" type="button" class="pill dry" title="GitHub Connection Menu" aria-haspopup="menu" aria-expanded="false"><span class="dot"></span><span id="connLabel">Dry-Run Mode</span> ▾</button>
+            <button id="openSettingsBtn" type="button" class="sm">Settings</button>
+          </div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="installAppBtn" type="button" class="sm" style="display:none;">Install App</button>
+      </div>
+    </header>
+
+    <nav class="tab-bar" role="tablist" aria-label="Workspaces">
+      <button id="tabPwaBtn" type="button" role="tab" aria-selected="true" class="tab-btn active" data-tab="pwa">PWA Push</button>
+      <button id="tabRepoBtn" type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="repo">Repo Push</button>
+      <button id="tabDirBtn" type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="dir">Directory</button>
+    </nav>
+
+    <!-- TAB 1: PWA PUSH -->
+    <section id="panel-pwa" class="tab-panel active" role="tabpanel">
+      <div class="grid">
+        <div class="card">
+          <h2>
+            <span>1. Deploy Live PWA</span>
+            <span id="pwaFileCountTag" style="font-size:0.76rem;color:var(--muted);font-family:var(--mono);">0 files</span>
+          </h2>
+
+          <div id="pwaDropzone" class="dropzone" tabindex="0">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-label="Upload zip archive" style="display:block;margin:0 auto;color:var(--copper);">
+  <path d="M12 3v9"/>
+  <path d="m8.5 8.5 3.5 3.5 3.5-3.5"/>
+  <path d="M3 13.5h5.5l1.5 2h4l1.5-2H21v5.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5.5Z"/>
+  <path d="M12 13.5v2"/>
+  <path d="M12 17.5v2"/>
+</svg>
+            <input id="pwaZipInput" type="file" accept=".zip,application/zip" hidden />
+          </div>
+
+          <div class="checks" id="pwaChecks">
+            <button type="button" class="badge" id="chkIndex" data-short="I" data-full="index.html">I</button>
+            <button type="button" class="badge" id="chkManifest" data-short="M" data-full="manifest.json">M</button>
+            <button type="button" class="badge" id="chkSw" data-short="W" data-full="service-worker">W</button>
+          </div>
+
+          <div class="field">
+            <label for="pwaRepoInput">PWA Repository Slug <span id="pwaTargetHint" style="color:var(--sky);font-family:var(--mono);"></span></label>
+            <input id="pwaRepoInput" type="text" placeholder="my-pwa-app" spellcheck="false" />
+          </div>
+
+          <div class="field">
+            <label for="pwaNotesInput">Release / commit summary</label>
+            <textarea id="pwaNotesInput" placeholder="e.g. v1.2.0 offline cache & UI polish..."></textarea>
+          </div>
+
+          <div class="row-actions">
+            <button id="deployPwaBtn" type="button" class="primary" disabled>Deploy to GitHub Pages</button>
+            <button id="clearPwaZipBtn" type="button" class="sm" disabled>Clear</button>
+          </div>
+
+          <div id="pwaLiveBanner" class="live-banner" role="status" aria-live="polite">
+            <span id="pwaLiveBannerText">Checking GitHub Pages build status…</span>
+            <button id="pwaLiveOpenBtn" type="button" class="sm primary" style="display:none;">Open Live PWA</button>
+          </div>
+
+          <div id="pwaLogBox" class="log">Ready in PWA Kitchen v8.1.23. Load a PWA .zip or open GitHub Auth.</div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>2. Hosted PWA</span>
+            <button id="refreshReposBtn" type="button" class="sm">Refresh</button>
+          </h2>
+          <div id="repoList" class="repo-list">
+            <div class="empty">No repositories loaded yet.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: REPO PUSH -->
+    <section id="panel-repo" class="tab-panel" role="tabpanel">
+      <div class="grid">
+        <div class="card">
+          <h2>
+            <span>Push Repository</span>
+            <span id="repoZipCountTag" style="font-size:0.76rem;color:var(--muted);font-family:var(--mono);">0 files</span>
+          </h2>
+
+          <div id="repoDropzone" class="dropzone" tabindex="0">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-label="Upload zip archive" style="display:block;margin:0 auto;color:var(--copper);">
+  <path d="M12 3v9"/>
+  <path d="m8.5 8.5 3.5 3.5 3.5-3.5"/>
+  <path d="M3 13.5h5.5l1.5 2h4l1.5-2H21v5.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5.5Z"/>
+  <path d="M12 13.5v2"/>
+  <path d="M12 17.5v2"/>
+</svg>
+            <input id="repoZipInput" type="file" accept=".zip,application/zip" hidden />
+          </div>
+
+          <div class="field">
+            <label for="plainRepoNameInput">Target Repository Name <span id="plainRepoHint" style="color:var(--sky);font-family:var(--mono);"></span></label>
+            <input id="plainRepoNameInput" type="text" placeholder="my-standard-repo" spellcheck="false" />
+          </div>
+
+          <div class="field">
+            <label for="plainRepoVisibility">Repository Visibility (when creating new)</label>
+            <select id="plainRepoVisibility">
+              <option value="public">Public</option>
+              <option value="private">Private</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="plainRepoCommitInput">Commit message</label>
+            <textarea id="plainRepoCommitInput" placeholder="e.g. Push archive contents to repository..."></textarea>
+          </div>
+
+          <div class="row-actions">
+            <button id="pushRepoBtn" type="button" class="copper" disabled>Push Repo (No Pages)</button>
+            <button id="clearRepoZipBtn" type="button" class="sm" disabled>Clear</button>
+          </div>
+
+          <div id="repoLogBox" class="log">Repo Push ready. Stages archives for regular repositories without Pages activation.</div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>Quick Target Picker</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button id="refreshRepoPickerBtn" type="button" class="sm">Refresh</button>
+            </div>
+          </h2>
+          <div id="repoPushPicker" class="repo-list">
+            <div class="empty">Connect to GitHub or run in Dry-Run to pick a target repository.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: FULL-WIDTH DIRECTORY & TOUCH FOLDER MANAGER -->
+    <section id="panel-dir" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <h2 style="margin-bottom:10px;">
+          <span>Repositories</span>
+          <button id="refreshDirReposBtn" type="button" class="sm">Refresh</button>
+        </h2>
+        <div id="dirRepoCardGrid" class="repo-list" style="max-height:260px;margin-bottom:12px;">
+          <div class="empty">No repositories loaded yet.</div>
+        </div>
+
+        <div class="ctx-top-menu" role="toolbar" aria-label="Directory actions">
+          <div class="ctx-group">
+            <button id="newFolderBtn" type="button" class="sm">Create Folder</button>
+            <button id="newFileBtn" type="button" class="sm">Add File</button>
+            <button id="uploadDirBtn" type="button" class="sm">Upload</button>
+            <button id="commitDirBtn" type="button" class="sm copper" disabled>Commit</button>
+          </div>
+        </div>
+
+        <div id="dirSelectionBar" class="selection-bar" role="toolbar" aria-label="Selected item actions">
+          <div id="selName" class="sel-name"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button id="selUploadBtn" type="button" class="sm">Upload</button>
+            <button id="selRenameBtn" type="button" class="sm">Rename</button>
+            <button id="selMoveBtn" type="button" class="sm">Move</button>
+            <button id="selDeleteBtn" type="button" class="sm danger">Delete</button>
+          </div>
+        </div>
+        <input id="dirUploadInput" type="file" multiple hidden />
+
+        <div id="dirList" class="fs-list">
+          <div class="empty">Select a repository card above.</div>
+        </div>
+
+        <div id="dirLogBox" class="log">Directory workspace ready.</div>
+      </div>
+    </section>
+  </div>
+
+    <div id="connMenuPopover" style="display:none;position:fixed;z-index:1100;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px;min-width:190px;box-shadow:0 14px 36px rgba(0,0,0,0.65);">
+    <button id="connMenuAuthBtn" type="button" class="sm" style="width:100%;text-align:left;justify-content:flex-start;margin-bottom:4px;">GitHub Auth / Token</button>
+    <button id="connMenuRefreshBtn" type="button" class="sm" style="width:100%;text-align:left;justify-content:flex-start;margin-bottom:4px;">Refresh Repositories</button>
+    <button id="connMenuDryBtn" type="button" class="sm" style="width:100%;text-align:left;justify-content:flex-start;">Switch to Dry-Run</button>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <dialog id="settingsModal" class="modal-box">
+    <h3>PWA Kitchen Settings</h3>
+    <p>Build backbone, storage encryption status, and workspace preferences.</p>
+
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-family:var(--mono);font-size:0.78rem;margin-bottom:12px;">
+      <div>App Name: <strong>PWA Kitchen</strong></div>
+      <div>Build Version: <strong id="settingsVerText">v8.1.23</strong></div>
+      <div>Local Secret Cipher: <strong>AES-256-GCM (Web Crypto)</strong></div>
+    </div>
+
+    <div class="field">
+      <label for="defaultBranchInput">Default Branch Override (when creating new repos)</label>
+      <input id="defaultBranchInput" type="text" value="main" spellcheck="false" />
+    </div>
+
+    <label class="checkline">
+      <input id="autoPagesChk" type="checkbox" checked />
+      <span>Automatically enable GitHub Pages in PWA Push tab</span>
+    </label>
+
+    <div class="modal-foot">
+      <button id="clearCacheBtn" type="button" class="danger sm">Clear SW Cache</button>
+      <div style="display:flex;gap:8px;">
+        <button id="closeSettingsBtn" type="button">Close</button>
+        <button id="saveSettingsBtn" type="button" class="primary">Save Settings</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- GITHUB AUTH MODAL -->
+  <dialog id="connModal" class="modal-box">
+    <h3>GitHub Connection</h3>
+    <p>Needs a Personal Access Token with <code>repo</code> scope (or fine-grained Contents, Pages &amp; Administration R/W).</p>
+    <div id="connStatus" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:7px;font-size:0.8rem;font-family:var(--mono);"></div>
+
+    <div class="field">
+      <label for="ghUserInput">GitHub Username / Handle (optional — auto-detected from token)</label>
+      <input id="ghUserInput" type="text" placeholder="your-github-handle" autocomplete="username" spellcheck="false" />
+    </div>
+
+    <div class="field">
+      <label for="ghTokenInput">Personal Access Token (PAT)</label>
+      <input id="ghTokenInput" type="password" placeholder="ghp_... or github_pat_..." autocomplete="current-password" />
+    </div>
+
+    <label class="checkline">
+      <input id="rememberCredsChk" type="checkbox" checked />
+      <span>Encrypt &amp; save token locally (AES-GCM in <code>localStorage</code>, never stored in clear text)</span>
+    </label>
+
+    <div class="modal-foot">
+      <button id="forgetCredsBtn" type="button" class="danger sm">Forget Saved</button>
+      <div style="display:flex;gap:8px;">
+        <button id="cancelConnBtn" type="button">Close</button>
+        <button id="saveConnBtn" type="button" class="primary">Connect &amp; Save</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- RENAME REPO MODAL -->
+  <dialog id="renameModal" class="modal-box">
+    <h3>Rename Repository</h3>
+    <p>Renaming <strong id="renameOldName" style="color:var(--text);font-family:var(--mono);"></strong> updates its repository &amp; Pages URL.</p>
+    <div id="renameStatus" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:7px;font-size:0.8rem;font-family:var(--mono);"></div>
+    <div class="field">
+      <label for="renameNewInput">New repository name</label>
+      <input id="renameNewInput" type="text" placeholder="new-repo-name" spellcheck="false" />
+    </div>
+    <div class="modal-foot" style="justify-content:flex-end;">
+      <button id="cancelRenameBtn" type="button">Cancel</button>
+      <button id="confirmRenameBtn" type="button" class="primary">Rename Repo</button>
+    </div>
+  </dialog>
+
+  <!-- DELETE REPO MODAL -->
+  <dialog id="delModal" class="modal-box">
+    <h3>Delete Repository</h3>
+    <p>Type <strong id="delTargetName" style="color:var(--text);font-family:var(--mono);"></strong> to permanently delete this GitHub repository.</p>
+    <div class="field">
+      <input id="delConfirmInput" type="text" placeholder="repository-name" spellcheck="false" />
+    </div>
+    <div class="modal-foot" style="justify-content:flex-end;">
+      <button id="cancelDelBtn" type="button">Cancel</button>
+      <button id="confirmDelBtn" type="button" class="danger" disabled>Delete Forever</button>
+    </div>
+  </dialog>
+
+  <!-- DESCRIPTION MODAL -->
+  <dialog id="descModal" class="modal-box">
+    <h3>GitHub Repository Description</h3>
+    <p>Description shown on <strong id="descTargetName" style="color:var(--text);font-family:var(--mono);"></strong>.</p>
+    <div class="field">
+      <textarea id="descInput" placeholder="Short description..."></textarea>
+    </div>
+    <div class="modal-foot" style="justify-content:flex-end;">
+      <button id="cancelDescBtn" type="button">Cancel</button>
+      <button id="saveDescBtn" type="button" class="primary">Save Description</button>
+    </div>
+  </dialog>
+
+  <!-- DIRECTORY ITEM ACTION MODAL (NEW FOLDER / NEW FILE / RENAME / MOVE) -->
+  <dialog id="fsActionModal" class="modal-box">
+    <h3 id="fsModalTitle">File Manager Action</h3>
+    <p id="fsModalDesc"></p>
+    <div class="field" id="fsNameField">
+      <label id="fsNameLabel" for="fsNameInput">Name</label>
+      <input id="fsNameInput" type="text" spellcheck="false" />
+    </div>
+    <div class="field" id="fsDestField" style="display:none;">
+      <label for="fsDestSelect">Destination Folder</label>
+      <select id="fsDestSelect"></select>
+    </div>
+    <div class="field" id="fsContentField" style="display:none;">
+      <label for="fsContentInput">Initial File Content</label>
+      <textarea id="fsContentInput" style="min-height:90px;font-family:var(--mono);"></textarea>
+    </div>
+    <div class="modal-foot" style="justify-content:flex-end;">
+      <button id="cancelFsModalBtn" type="button">Cancel</button>
+      <button id="confirmFsModalBtn" type="button" class="primary">Apply</button>
+    </div>
+  </dialog>
+
+  <script>
+    const APP_VERSION = 'v8.1.23';
+    window.addEventListener('error', (ev) => {
+      const msg = ev?.message || ev?.error?.message || 'Unexpected runtime error';
+      try {
+        if (state && state.activeTab === 'dir') appendLog('dirLogBox', `Error: ${msg}`, 'err');
+      } catch (_) {}
+    });
+    window.addEventListener('unhandledrejection', (ev) => {
+      const reason = ev?.reason;
+      const msg = (reason && reason.message) ? reason.message : String(reason || 'Unhandled promise rejection');
+      try {
+        if (state && state.activeTab === 'dir') appendLog('dirLogBox', `Error: ${msg}`, 'err');
+      } catch (_) {}
+    });
+    const STORAGE_KEY = 'pwa_kitchen_creds_enc_v1';
+    const SETTINGS_KEY = 'pwa_kitchen_settings_v1';
+    const LEGACY_KEYS = ['pwa_forge_github_creds_v2', 'pwa_forge_github_creds_v1'];
+
+    const state = {
+      token: '',
+      owner: '',
+      connected: false,
+      activeTab: 'pwa',
+      // PWA Push state
+      pwaFiles: [],
+      pwaZipFilename: '',
+      // Repo Push state
+      repoFiles: [],
+      repoZipFilename: '',
+      // Shared repos
+      repos: [],
+      selectedRepo: '',
+      openPwaCardMenu: '',
+      openRepoPushCardMenu: '',
+      openDirCardMenu: '',
+      // Directory browser state
+      dirRepo: '',
+      dirBranch: 'main',
+      dirCurrentPath: '', // e.g. "" or "src/components"
+      dirOpenFolders: [],
+      dirSelectedItem: null, // { path, type: 'file'|'folder', name }
+      dirItems: [], // { path, name, type: 'file'|'folder', size, sha, contentBytes? }
+      dirDirty: false,
+      dirTruncated: false,
+      dirLoading: false,
+      dirExtraEntries: [], // submodule entries carried through commits untouched
+      dirSelectedAt: 0,
+      // Modals
+      renameTarget: '',
+      deleteTarget: '',
+      descTarget: '',
+      fsModalMode: '',
+      fsModalTarget: null,
+      deferredPrompt: null,
+      settings: {
+        defaultBranch: 'main',
+        autoPages: true
+      }
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    // --- AES-256-GCM Encrypted Local Storage (No plaintext tokens in localStorage) ---
+    async function deriveAesKey(saltBytes) {
+      const originSeed = `${location.origin || 'local'}:${navigator.userAgent.slice(0, 48)}:pwa-kitchen-v8.1.11`;
+      const baseKey = await crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(originSeed),
+        'PBKDF2',
+        false,
+        ['deriveKey']
+      );
+      return crypto.subtle.deriveKey(
+        {
+          name: 'PBKDF2',
+          salt: saltBytes,
+          iterations: 100000,
+          hash: 'SHA-256'
+        },
+        baseKey,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    function uint8ToBase64(u8) {
+      if (!u8) return '';
+      const arr = u8 instanceof Uint8Array ? u8 : new Uint8Array(u8);
+      let bin = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < arr.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, arr.subarray(i, i + chunk));
+      }
+      return btoa(bin);
+    }
+
+    function base64ToUint8(b64) {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    async function encryptSecret(plainText) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveAesKey(salt);
+      const cipherBuf = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv },
+        key,
+        new TextEncoder().encode(plainText)
+      );
+      return {
+        alg: 'AES-256-GCM',
+        salt: uint8ToBase64(salt),
+        iv: uint8ToBase64(iv),
+        ct: uint8ToBase64(new Uint8Array(cipherBuf))
+      };
+    }
+
+    async function decryptSecret(bundle) {
+      if (!bundle || !bundle.salt || !bundle.iv || !bundle.ct) return '';
+      const salt = base64ToUint8(bundle.salt);
+      const iv = base64ToUint8(bundle.iv);
+      const ct = base64ToUint8(bundle.ct);
+      const key = await deriveAesKey(salt);
+      const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+      return new TextDecoder().decode(plainBuf);
+    }
+
+    async function saveEncryptedCreds(owner, token) {
+      const enc = await encryptSecret(token);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ owner, enc }));
+      LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
+    }
+
+    async function loadEncryptedCreds() {
+      LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.enc) return null;
+        const token = await decryptSecret(parsed.enc);
+        return { owner: parsed.owner || '', token };
+      } catch {
+        return null;
+      }
+    }
+
+    function clearSavedCreds() {
+      localStorage.removeItem(STORAGE_KEY);
+      LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
+    }
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(SETTINGS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.settings = {
+            defaultBranch: (parsed.defaultBranch || 'main').trim() || 'main',
+            autoPages: parsed.autoPages !== false
+          };
+        }
+      } catch {}
+    }
+
+    function saveSettings() {
+      state.settings.defaultBranch = ($('defaultBranchInput').value || 'main').trim() || 'main';
+      state.settings.autoPages = $('autoPagesChk').checked;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+      log(`Saved settings (default branch: ${state.settings.defaultBranch}).`, 'ok');
+    }
+
+    // --- Version Detection Across Project Files & Commits ---
+    function parseVersionFromText(text) {
+      if (!text) return '';
+      const fieldMatch = text.match(/["']?(?:version|appVersion|APP_VERSION|CACHE_NAME)["']?\s*[:=]\s*["']?[^"'\r\n]*?v?(\d+\.\d+(?:\.\d+)?(?:[-+][a-zA-Z0-9._-]+)?)["']?/i);
+      if (fieldMatch) return 'v' + fieldMatch[1];
+      const vMatch = text.match(/(?:^|[\s(>:"'])v(\d+\.\d+(?:\.\d+)?(?:[-+][a-zA-Z0-9._-]+)?)(?=$|[\s)<"'.,!?:;])/im);
+      if (vMatch) return 'v' + vMatch[1];
+      const semverLine = text.match(/^\s*v?(\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9._-]+)?)\s*$/m);
+      if (semverLine) return 'v' + semverLine[1];
+      return '';
+    }
+
+    function detectZipVersion(unpacked) {
+      const priorityNames = [
+        'index.html',
+        'manifest.json',
+        'manifest.webmanifest',
+        'sw.js',
+        'service-worker.js',
+        'package.json',
+        'version.txt',
+        'version',
+        'readme.md'
+      ];
+      const dec = new TextDecoder('utf-8', { fatal: false });
+      for (const target of priorityNames) {
+        const found = unpacked.find((f) => f.path.toLowerCase() === target);
+        if (found) {
+          const ver = parseVersionFromText(dec.decode(found.bytes.slice(0, 12288)));
+          if (ver) return ver;
+        }
+      }
+      return '';
+    }
+
+    async function fetchRepoVersion(repoName, branch) {
+      const candidatePaths = [
+        'index.html',
+        'manifest.json',
+        'manifest.webmanifest',
+        'sw.js',
+        'service-worker.js',
+        'package.json',
+        'VERSION',
+        'version.txt',
+        'README.md'
+      ];
+      for (const path of candidatePaths) {
+        try {
+          const fileObj = await ghFetch(`/repos/${state.owner}/${repoName}/contents/${encodeURIComponent(path)}?ref=${encodeURIComponent(branch)}`);
+          if (fileObj && fileObj.content) {
+            const decoded = atob(fileObj.content.replace(/[\r\n]+/g, ''));
+            const ver = parseVersionFromText(decoded.slice(0, 12288));
+            if (ver) return ver;
+          }
+        } catch (_) {}
+      }
+      try {
+        const commits = await ghFetch(`/repos/${state.owner}/${repoName}/commits?sha=${encodeURIComponent(branch)}&per_page=10`);
+        if (Array.isArray(commits)) {
+          for (const c of commits) {
+            const msg = c?.commit?.message || '';
+            const ver = parseVersionFromText(msg);
+            if (ver) return ver;
+          }
+        }
+      } catch (_) {}
+      try {
+        const tags = await ghFetch(`/repos/${state.owner}/${repoName}/tags?per_page=5`);
+        if (Array.isArray(tags) && tags.length) {
+          const tVer = parseVersionFromText(tags[0].name || '');
+          if (tVer) return tVer;
+          if (tags[0].name) return tags[0].name.startsWith('v') ? tags[0].name : `v${tags[0].name}`;
+        }
+      } catch (_) {}
+      return '—';
+    }
+
+    // --- Dialog & UI Helpers ---
+    function openDialogEl(dlg) {
+      if (!dlg) return;
+      // Always clear any inline display left behind by an earlier close.
+      dlg.style.display = '';
+      if (typeof dlg.showModal === 'function') {
+        try {
+          if (!dlg.open) dlg.showModal();
+          return;
+        } catch (_) {}
+      }
+      dlg.setAttribute('open', '');
+      dlg.style.display = 'block';
+      $('modalFallbackBackdrop').classList.add('open');
+    }
+
+    function closeDialogEl(dlg) {
+      if (!dlg) return;
+      if (typeof dlg.close === 'function' && dlg.open) {
+        try {
+          dlg.close();
+        } catch (_) {}
+      }
+      dlg.removeAttribute('open');
+      // Never leave inline display:none on a <dialog>: it would hide the next showModal().
+      dlg.style.display = '';
+      const anyOpen = [...document.querySelectorAll('dialog.modal-box')].some(
+        (d) => d.open || d.hasAttribute('open')
+      );
+      if (!anyOpen) {
+        $('modalFallbackBackdrop').classList.remove('open');
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+      ));
+    }
+
+    async function copyTextToClipboard(text) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch (_) { /* fall through to the legacy path */ }
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px;';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return Boolean(ok);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function fmtBytes(n) {
+      n = Number(n) || 0;
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
+      return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function appendLog(boxId, msg, cls = '') {
+      const box = $(boxId);
+      if (!box) return;
+      const line = document.createElement('div');
+      if (cls) line.className = cls;
+      line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      box.appendChild(line);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function attachLongPress(el, { onLongPress, onTap, delay = 520, canStartDrag = null, onDragStart = null, onDragMove = null, onDragEnd = null }) {
+      let timer = null;
+      let startX = 0;
+      let startY = 0;
+      let activePointerId = null;
+      let pointerStartedAt = 0;
+      let movedTooFar = false;
+      let dragging = false;
+      let dragStarted = false;
+      let longPressFired = false;
+      let suppressClick = false;
+
+      const clearTimer = () => {
+        if (timer !== null) { clearTimeout(timer); timer = null; }
+      };
+      const removePointerListeners = () => {
+        window.removeEventListener('pointermove', handleMove);
+        window.removeEventListener('pointerup', handleEnd);
+        window.removeEventListener('pointercancel', handleEnd);
+      };
+      const fireLongPress = (event) => {
+        if (longPressFired || movedTooFar || dragging) return;
+        longPressFired = true;
+        suppressClick = true;
+        clearTimer();
+        if (onLongPress) onLongPress(event);
+      };
+      const handleMove = (event) => {
+        if (activePointerId !== null && event.pointerId !== activePointerId) return;
+        const distance = Math.hypot(event.clientX - startX, event.clientY - startY);
+        // Touchscreens need room for natural finger drift; keep the hold tolerant.
+        const threshold = event.pointerType === 'mouse' ? 12 : 52;
+        if (!dragging && distance > threshold) {
+          movedTooFar = true;
+          clearTimer();
+          if (canStartDrag && canStartDrag(event)) {
+            dragging = true;
+            dragStarted = true;
+            if (onDragStart) onDragStart(event);
+          }
+        }
+        if (dragging && onDragMove) {
+          event.preventDefault();
+          onDragMove(event);
+        }
+      };
+      const handleEnd = (event) => {
+        if (activePointerId !== null && event.pointerId !== activePointerId) return;
+        // Some mobile browsers cancel a pointer after a completed stationary hold.
+        // Treat that as a completed long-press, never as a dismissal.
+        const heldLongEnough = Date.now() - pointerStartedAt >= delay;
+        if ((event.type === 'pointerup' || event.type === 'pointercancel') &&
+            !longPressFired && !movedTooFar && !dragging && heldLongEnough) {
+          fireLongPress(event);
+        }
+        clearTimer();
+        removePointerListeners();
+        if (dragging) {
+          dragging = false;
+          if (onDragEnd) onDragEnd(event);
+        }
+        if (longPressFired || dragStarted) suppressClick = true;
+        activePointerId = null;
+      };
+
+      el.addEventListener('pointerdown', (event) => {
+        if (event.target.closest('button')) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        clearTimer();
+        removePointerListeners();
+        activePointerId = event.pointerId;
+        pointerStartedAt = Date.now();
+        startX = event.clientX;
+        startY = event.clientY;
+        movedTooFar = false;
+        dragging = false;
+        dragStarted = false;
+        longPressFired = false;
+        suppressClick = false;
+        timer = setTimeout(() => {
+          timer = null;
+          if (activePointerId !== null && !movedTooFar && !dragging) {
+            fireLongPress(event);
+          }
+        }, delay);
+        window.addEventListener('pointermove', handleMove, { passive: false });
+        window.addEventListener('pointerup', handleEnd);
+        window.addEventListener('pointercancel', handleEnd);
+      });
+
+      el.addEventListener('contextmenu', (event) => {
+        if (event.target.closest('button')) return;
+        event.preventDefault();
+        // Prevent a browser context-menu event from firing the action twice.
+        if (!longPressFired && !dragStarted && activePointerId !== null) {
+          fireLongPress(event);
+        }
+      });
+
+      el.addEventListener('click', (event) => {
+        if (event.target.closest('button')) return;
+        if (suppressClick || longPressFired || dragStarted) {
+          event.preventDefault();
+          event.stopPropagation();
+          suppressClick = false;
+          return;
+        }
+        if (onTap) onTap(event);
+      });
+    }
+
+    function log(msg, cls = '') {
+      appendLog('pwaLogBox', msg, cls);
+      if (state.activeTab === 'repo') appendLog('repoLogBox', msg, cls);
+      if (state.activeTab === 'dir') appendLog('dirLogBox', msg, cls);
+    }
+
+    function setTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+      document.querySelectorAll('.tab-panel').forEach((panel) => {
+        panel.classList.toggle('active', panel.id === `panel-${tabName}`);
+      });
+      if (tabName === 'repo') renderRepoPushPicker();
+      if (tabName === 'dir') {
+        syncDirRepoDropdown();
+        renderDirectoryBrowser();
+      }
+    }
+
+    function slugify(str) {
+      return str
+        .toLowerCase()
+        .replace(/\.zip$/i, '')
+        .replace(/[^a-z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'my-app';
+    }
+
+    function updateConnUI() {
+      const pill = $('connPill');
+      const label = $('connLabel');
+      if (state.connected && state.owner) {
+        pill.className = 'pill ok';
+        label.textContent = `@${state.owner} ▾`;
+      } else {
+        pill.className = 'pill dry';
+        label.textContent = 'Dry-Run Mode ▾';
+      }
+    }
+
+    async function ghFetch(path, opts = {}) {
+      const res = await fetch(`https://api.github.com${path}`, {
+        ...opts,
+        headers: {
+          'Accept': 'application/vnd.github+json',
+          'Authorization': `Bearer ${state.token}`,
+          'X-GitHub-Api-Version': '2022-11-28',
+          ...(opts.headers || {})
+        }
+      });
+      if (res.status === 204) return null;
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+      if (!res.ok) {
+        const errMsg = (data && data.message) ? data.message : `HTTP ${res.status}`;
+        const err = new Error(errMsg);
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    }
+
+    async function connectGitHub(token, manualOwner, shouldSave) {
+      if (!token) {
+        state.token = '';
+        state.owner = manualOwner || '';
+        state.connected = false;
+        updateConnUI();
+        return;
+      }
+      state.token = token.trim();
+      try {
+        const user = await ghFetch('/user');
+        state.owner = (manualOwner && manualOwner.trim()) || user.login;
+        state.connected = true;
+        updateConnUI();
+        if (shouldSave) {
+          await saveEncryptedCreds(state.owner, state.token);
+        } else {
+          clearSavedCreds();
+        }
+        log(`Connected to GitHub as @${state.owner}.`, 'ok');
+        await loadRepos();
+      } catch (e) {
+        state.connected = false;
+        updateConnUI();
+        log(`GitHub auth failed: ${e.message}`, 'err');
+        throw e;
+      }
+    }
+
+    const activePagesPolls = new Map();
+
+    function setPwaLiveBanner(mode, text, liveUrl = '') {
+      const banner = $('pwaLiveBanner');
+      const label = $('pwaLiveBannerText');
+      const btn = $('pwaLiveOpenBtn');
+      if (!banner) return;
+      if (!mode) {
+        banner.className = 'live-banner';
+        btn.style.display = 'none';
+        return;
+      }
+      banner.className = `live-banner ${mode}`;
+      label.textContent = text;
+      if (liveUrl && mode === 'live') {
+        btn.style.display = 'inline-block';
+        btn.onclick = () => window.open(liveUrl, '_blank', 'noopener');
+      } else {
+        btn.style.display = 'none';
+      }
+    }
+
+    async function probeLivePage(pagesUrl) {
+      const bustUrl = `${pagesUrl}${pagesUrl.includes('?') ? '&' : '?'}_chk=${Date.now()}`;
+      try {
+        const res = await fetch(bustUrl, { cache: 'no-store', mode: 'cors' });
+        if (res.status === 404) return { ready: false, status: 404 };
+        return { ready: true, status: res.status };
+      } catch {
+        try {
+          await fetch(bustUrl, { cache: 'no-store', mode: 'no-cors' });
+          return { ready: true, status: 200 };
+        } catch {
+          return { ready: false, status: 0 };
+        }
+      }
+    }
+
+    async function checkPagesBuildApi(repoName) {
+      try {
+        const info = await ghFetch(`/repos/${state.owner}/${repoName}/pages`);
+        return {
+          status: info?.status || 'built',
+          htmlUrl: info?.html_url || `https://${state.owner}.github.io/${repoName}/`
+        };
+      } catch (e) {
+        return { status: e.status === 404 ? 'unconfigured' : 'built', htmlUrl: `https://${state.owner}.github.io/${repoName}/` };
+      }
+    }
+
+    function updateRepoPagesState(repoName, pagesState, pagesUrl) {
+      state.repos = state.repos.map((r) =>
+        r.name === repoName
+          ? {
+              ...r,
+              hasPages: pagesState === 'live' || pagesState === 'building' ? true : r.hasPages,
+              pagesState,
+              pagesUrl: pagesUrl || r.pagesUrl
+            }
+          : r
+      );
+      renderRepos();
+      renderRepoPushPicker();
+      syncDirRepoDropdown();
+    }
+
+    async function waitForPagesLive(repoName, { expectedVersion = '', logBoxId = 'pwaLogBox', showBanner = true } = {}) {
+      if (activePagesPolls.has(repoName)) {
+        activePagesPolls.get(repoName).cancelled = true;
+      }
+      const token = { cancelled: false };
+      activePagesPolls.set(repoName, token);
+
+      const defaultUrl = `https://${state.owner}.github.io/${repoName}/`;
+      updateRepoPagesState(repoName, 'building', defaultUrl);
+      if (showBanner) {
+        setPwaLiveBanner('building', `Deploying ${repoName} to GitHub Pages…`);
+      }
+
+      const maxAttempts = 6;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        if (token.cancelled) return;
+        await new Promise((r) => setTimeout(r, attempt === 1 ? 2000 : 3000));
+        if (token.cancelled) return;
+
+        const apiState = await checkPagesBuildApi(repoName);
+        const liveUrl = apiState.htmlUrl || defaultUrl;
+
+        if (apiState.status === 'errored') {
+          updateRepoPagesState(repoName, 'err', liveUrl);
+          if (showBanner) setPwaLiveBanner('err', `Pages build error for "${repoName}".`);
+          activePagesPolls.delete(repoName);
+          return;
+        }
+
+        const probe = await probeLivePage(liveUrl);
+        if (apiState.status === 'built' || probe.ready === true || attempt >= 3) {
+          updateRepoPagesState(repoName, 'live', liveUrl);
+          if (showBanner) {
+            setPwaLiveBanner('live', `Live: ${liveUrl}${expectedVersion ? ` (${expectedVersion})` : ''}`, liveUrl);
+          }
+          appendLog(logBoxId, `Live at ${liveUrl}`, 'ok');
+          activePagesPolls.delete(repoName);
+          return;
+        }
+      }
+
+      updateRepoPagesState(repoName, 'live', defaultUrl);
+      if (showBanner) setPwaLiveBanner('live', `Live: ${defaultUrl}`, defaultUrl);
+      activePagesPolls.delete(repoName);
+    }
+
+    // --- Archive Unpacking ---
+    async function unpackZipFile(file) {
+      const zip = await JSZip.loadAsync(file);
+      const rawEntries = [];
+      zip.forEach((relPath, entry) => {
+        if (!entry.dir && !relPath.startsWith('__MACOSX/') && !relPath.endsWith('.DS_Store')) {
+          rawEntries.push({ relPath, entry });
+        }
+      });
+      if (!rawEntries.length) return { files: [], stripPrefix: '' };
+
+      const firstSegments = new Set(
+        rawEntries.map((e) => e.relPath.includes('/') ? e.relPath.split('/')[0] : '')
+      );
+      let stripPrefix = '';
+      if (firstSegments.size === 1) {
+        const only = [...firstSegments][0];
+        if (only) stripPrefix = only + '/';
+      }
+
+      const files = [];
+      for (const item of rawEntries) {
+        const cleanPath = stripPrefix && item.relPath.startsWith(stripPrefix)
+          ? item.relPath.slice(stripPrefix.length)
+          : item.relPath;
+        if (!cleanPath) continue;
+        const bytes = await item.entry.async('uint8array');
+        files.push({ path: cleanPath, bytes });
+      }
+      return { files, stripPrefix };
+    }
+
+    const badgeStatus = {
+      chkIndex: { ok: null, short: 'I', full: 'index.html', expanded: false },
+      chkManifest: { ok: null, short: 'M', full: 'manifest.json', expanded: false },
+      chkSw: { ok: null, short: 'W', full: 'service-worker', expanded: false }
+    };
+
+    function renderIndicatorBadge(id) {
+      const el = $(id);
+      const st = badgeStatus[id];
+      if (!el || !st) return;
+      const statusCls = st.ok === true ? 'pass' : (st.ok === false ? 'warn' : '');
+      el.className = `badge ${statusCls}`.trim();
+      const prefix = st.ok === true ? '✓ ' : (st.ok === false ? '! ' : '');
+      const text = st.expanded ? `${prefix}${st.full}` : `${prefix}${st.short}`;
+      el.textContent = text;
+      el.title = `${st.full} (tap to ${st.expanded ? 'collapse' : 'expand'})`;
+    }
+
+    function setBadge(id, ok, label) {
+      const st = badgeStatus[id];
+      if (!st) return;
+      st.ok = Boolean(ok);
+      if (label) st.full = label;
+      renderIndicatorBadge(id);
+    }
+
+    function resetIndicatorBadges() {
+      for (const id of Object.keys(badgeStatus)) {
+        badgeStatus[id].ok = null;
+        badgeStatus[id].expanded = false;
+        renderIndicatorBadge(id);
+      }
+    }
+
+    function formatRepoVerTag(ver) {
+      const hasVer = Boolean(ver && String(ver).trim() && String(ver).trim() !== '—' && String(ver).trim() !== '…');
+      const label = hasVer ? String(ver).trim() : '—';
+      return `<span class="repo-ver${hasVer ? ' populated' : ''}">${label}</span>`;
+    }
+
+    // --- TAB 1: PWA PUSH ---
+    function syncPwaButtonLabel() {
+      const slug = slugify($('pwaRepoInput').value.trim());
+      state.selectedRepo = slug;
+      const exists = state.repos.some((r) => r.name === slug);
+      $('deployPwaBtn').textContent = exists ? `Update "${slug}"` : 'Deploy to GitHub Pages';
+      $('pwaTargetHint').textContent = exists ? '(existing repo — will update)' : '';
+      renderRepos();
+    }
+
+    async function handlePwaZip(file) {
+      if (!file) return;
+      $('pwaLogBox').innerHTML = '';
+      appendLog('pwaLogBox', `Reading ${file.name} (${(file.size / 1024).toFixed(1)} KB)...`, 'info');
+      const { files, stripPrefix } = await unpackZipFile(file);
+      if (!files.length) {
+        appendLog('pwaLogBox', 'Archive is empty.', 'err');
+        return;
+      }
+      state.pwaFiles = files;
+      state.pwaZipFilename = file.name;
+      $('pwaFileCountTag').textContent = `${files.length} file${files.length === 1 ? '' : 's'}`;
+      if (!$('pwaRepoInput').value.trim()) {
+        $('pwaRepoInput').value = slugify(file.name);
+      }
+      syncPwaButtonLabel();
+
+      const pathsLower = files.map((f) => f.path.toLowerCase());
+      const hasIndex = pathsLower.includes('index.html');
+      const hasManifest = pathsLower.some((p) => p === 'manifest.json' || p === 'manifest.webmanifest');
+      const hasSw = pathsLower.some((p) => /(^|\/)sw\.js$|service-worker\.js$/.test(p));
+
+      setBadge('chkIndex', hasIndex, 'index.html');
+      setBadge('chkManifest', hasManifest, 'manifest.json');
+      setBadge('chkSw', hasSw, 'service-worker');
+
+      $('deployPwaBtn').disabled = !hasIndex;
+      $('clearPwaZipBtn').disabled = false;
+
+      const zipVer = detectZipVersion(files);
+      if (!hasIndex) {
+        appendLog('pwaLogBox', 'Missing root index.html — cannot deploy as GitHub Pages PWA.', 'err');
+      } else {
+        appendLog('pwaLogBox', `Unpacked ${files.length} files${zipVer ? ` (${zipVer})` : ''}${stripPrefix ? ` (stripped "${stripPrefix}")` : ''}.`, 'ok');
+      }
+    }
+
+    function clearPwaZip() {
+      state.pwaFiles = [];
+      state.pwaZipFilename = '';
+      $('pwaZipInput').value = '';
+      $('pwaFileCountTag').textContent = '0 files';
+      $('deployPwaBtn').disabled = true;
+      $('clearPwaZipBtn').disabled = true;
+      resetIndicatorBadges();
+      syncPwaButtonLabel();
+      appendLog('pwaLogBox', 'Cleared staged PWA archive.');
+    }
+
+    async function pushFilesToRepo({ repo, files, zipFilename, notes, enablePages, isPrivate, logBoxId }) {
+      const owner = state.owner || 'username';
+      const zipVer = detectZipVersion(files);
+
+      if (!state.connected) {
+        const modeLabel = enablePages ? 'GitHub Pages PWA' : 'standard repo (no Pages)';
+        appendLog(logBoxId, `[Dry-Run] Would push ${files.length} files${zipVer ? ` [${zipVer}]` : ''} to "${repo}" as ${modeLabel}.`, 'info');
+        const pagesUrl = `https://${owner}.github.io/${repo}/`;
+        if (!state.repos.some((r) => r.name === repo)) {
+          state.repos.unshift({
+            name: repo,
+            description: '',
+            hasPages: enablePages,
+            pagesUrl,
+            htmlUrl: `https://github.com/${owner}/${repo}`,
+            branch: state.settings.defaultBranch || 'main',
+            version: zipVer || '—',
+            dry: true
+          });
+        } else {
+          state.repos = state.repos.map((r) => r.name === repo ? {
+            ...r,
+            hasPages: enablePages ? true : r.hasPages,
+            version: zipVer || r.version
+          } : r);
+        }
+        renderRepos();
+        renderRepoPushPicker();
+        syncDirRepoDropdown();
+        return;
+      }
+
+      let repoInfo = null;
+      let isNew = false;
+      try {
+        repoInfo = await ghFetch(`/repos/${owner}/${repo}`);
+        appendLog(logBoxId, `Updating existing repo ${owner}/${repo}...`, 'info');
+      } catch (e) {
+        if (e.status === 404) {
+          appendLog(logBoxId, `Creating ${isPrivate ? 'private' : 'public'} repository ${owner}/${repo}...`, 'info');
+          repoInfo = await ghFetch('/user/repos', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: repo,
+              description: enablePages ? 'Hosted PWA deployed via PWA Kitchen' : 'Repository pushed via PWA Kitchen',
+              private: Boolean(isPrivate),
+              auto_init: true
+            })
+          });
+          isNew = true;
+        } else {
+          throw e;
+        }
+      }
+
+      const branch = repoInfo.default_branch || state.settings.defaultBranch || 'main';
+      let refData = null;
+      let isEmptyRepo = false;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          refData = await ghFetch(`/repos/${owner}/${repo}/git/ref/heads/${branch}`);
+          break;
+        } catch (e) {
+          if ((e.status === 404 || e.status === 409) && attempt < 4) {
+            await new Promise((r) => setTimeout(r, 800));
+          } else if (e.status === 404 || e.status === 409) {
+            isEmptyRepo = true;
+            break;
+          } else {
+            throw e;
+          }
+        }
+      }
+
+      appendLog(logBoxId, `Uploading ${files.length} file blob${files.length === 1 ? '' : 's'}...`, 'info');
+      const treeEntries = [];
+      for (const f of files) {
+        const blob = await ghFetch(`/repos/${owner}/${repo}/git/blobs`, {
+          method: 'POST',
+          body: JSON.stringify({
+            content: uint8ToBase64(f.bytes || f.contentBytes || new Uint8Array(0)),
+            encoding: 'base64'
+          })
+        });
+        treeEntries.push({
+          path: f.path,
+          mode: '100644',
+          type: 'blob',
+          sha: blob.sha
+        });
+      }
+
+      const tree = await ghFetch(`/repos/${owner}/${repo}/git/trees`, {
+        method: 'POST',
+        body: JSON.stringify({ tree: treeEntries })
+      });
+
+      const parentList = (!isEmptyRepo && refData && refData.object && refData.object.sha) ? [refData.object.sha] : [];
+      const commitMessage = (notes && notes.trim()) ? notes.trim() : `Push ${zipFilename || 'archive'} via PWA Kitchen`;
+      const commit = await ghFetch(`/repos/${owner}/${repo}/git/commits`, {
+        method: 'POST',
+        body: JSON.stringify({
+          message: commitMessage,
+          tree: tree.sha,
+          parents: parentList
+        })
+      });
+
+      if (isEmptyRepo) {
+        try {
+          await ghFetch(`/repos/${owner}/${repo}/git/refs`, {
+            method: 'POST',
+            body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commit.sha })
+          });
+        } catch (e) {
+          await ghFetch(`/repos/${owner}/${repo}/git/refs/heads/${branch}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ sha: commit.sha, force: true })
+          });
+        }
+      } else {
+        await ghFetch(`/repos/${owner}/${repo}/git/refs/heads/${branch}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ sha: commit.sha, force: true })
+        });
+      }
+      appendLog(logBoxId, `Committed ${commit.sha.slice(0, 7)} to ${branch}.`, 'ok');
+
+      if (enablePages && state.settings.autoPages) {
+        let pagesUrl = `https://${owner}.github.io/${repo}/`;
+        try {
+          const pages = await ghFetch(`/repos/${owner}/${repo}/pages`, {
+            method: 'POST',
+            body: JSON.stringify({ source: { branch, path: '/' } })
+          });
+          if (pages && pages.html_url) pagesUrl = pages.html_url;
+          appendLog(logBoxId, `GitHub Pages requested: ${pagesUrl}`, 'info');
+        } catch (e) {
+          if (e.status === 409) {
+            appendLog(logBoxId, `GitHub Pages configured: ${pagesUrl}`, 'info');
+          } else {
+            appendLog(logBoxId, `Pages note: ${e.message}`, 'info');
+          }
+        }
+        await loadRepos();
+        waitForPagesLive(repo, { expectedVersion: zipVer, logBoxId, showBanner: true });
+        return;
+      } else if (!enablePages) {
+        appendLog(logBoxId, `Skipped GitHub Pages setup (Repo Push mode).`, 'info');
+      }
+
+      await loadRepos();
+    }
+
+    async function deployPwa() {
+      const repo = slugify($('pwaRepoInput').value.trim());
+      $('pwaRepoInput').value = repo;
+      state.selectedRepo = repo;
+      if (!state.pwaFiles.length) return;
+      $('deployPwaBtn').disabled = true;
+      try {
+        await pushFilesToRepo({
+          repo,
+          files: state.pwaFiles,
+          zipFilename: state.pwaZipFilename,
+          notes: $('pwaNotesInput').value.trim(),
+          enablePages: true,
+          isPrivate: false,
+          logBoxId: 'pwaLogBox'
+        });
+      } catch (e) {
+        appendLog('pwaLogBox', `Deploy/update failed: ${e.message}`, 'err');
+      } finally {
+        $('deployPwaBtn').disabled = false;
+      }
+    }
+
+    // --- TAB 2: REPO PUSH (NO PAGES) ---
+    async function handleRepoZip(file) {
+      if (!file) return;
+      $('repoLogBox').innerHTML = '';
+      appendLog('repoLogBox', `Reading ${file.name} (${(file.size / 1024).toFixed(1)} KB)...`, 'info');
+      const { files, stripPrefix } = await unpackZipFile(file);
+      if (!files.length) {
+        appendLog('repoLogBox', 'Archive is empty.', 'err');
+        return;
+      }
+      state.repoFiles = files;
+      state.repoZipFilename = file.name;
+      $('repoZipCountTag').textContent = `${files.length} file${files.length === 1 ? '' : 's'}`;
+      if (!$('plainRepoNameInput').value.trim()) {
+        $('plainRepoNameInput').value = slugify(file.name);
+      }
+      syncPlainRepoHint();
+      $('pushRepoBtn').disabled = false;
+      $('clearRepoZipBtn').disabled = false;
+      appendLog('repoLogBox', `Staged ${files.length} files${stripPrefix ? ` (stripped "${stripPrefix}")` : ''} for Repo Push (Pages disabled).`, 'ok');
+    }
+
+    function clearRepoZip() {
+      state.repoFiles = [];
+      state.repoZipFilename = '';
+      $('repoZipInput').value = '';
+      $('repoZipCountTag').textContent = '0 files';
+      $('pushRepoBtn').disabled = true;
+      $('clearRepoZipBtn').disabled = true;
+      syncPlainRepoHint();
+      appendLog('repoLogBox', 'Cleared staged repository archive.');
+    }
+
+    function syncPlainRepoHint() {
+      const slug = slugify($('plainRepoNameInput').value.trim());
+      const exists = state.repos.some((r) => r.name === slug);
+      $('plainRepoHint').textContent = exists ? '(existing repo — will push commit)' : '(new standard repo)';
+      renderRepoPushPicker();
+    }
+
+    async function pushPlainRepo() {
+      const repo = slugify($('plainRepoNameInput').value.trim());
+      $('plainRepoNameInput').value = repo;
+      if (!state.repoFiles.length) return;
+      $('pushRepoBtn').disabled = true;
+      try {
+        await pushFilesToRepo({
+          repo,
+          files: state.repoFiles,
+          zipFilename: state.repoZipFilename,
+          notes: $('plainRepoCommitInput').value.trim(),
+          enablePages: false,
+          isPrivate: $('plainRepoVisibility').value === 'private',
+          logBoxId: 'repoLogBox'
+        });
+      } catch (e) {
+        appendLog('repoLogBox', `Repo push failed: ${e.message}`, 'err');
+      } finally {
+        $('pushRepoBtn').disabled = false;
+      }
+    }
+
+    function renderRepoPushPicker() {
+      const box = $('repoPushPicker');
+      const repoOnlyList = state.repos.filter((r) => !r.hasPages);
+      if (!repoOnlyList.length) {
+        box.innerHTML = '<div class="empty">No repositories loaded yet.</div>';
+        return;
+      }
+      const currentTarget = slugify($('plainRepoNameInput').value.trim());
+      box.innerHTML = '';
+      for (const r of repoOnlyList) {
+        const isSelected = currentTarget === r.name;
+        const isMenuOpen = state.openRepoPushCardMenu === r.name;
+        const el = document.createElement('div');
+        el.className = `repo-item compact${isSelected ? ' selected' : ''}`;
+        el.style.cursor = 'pointer';
+        el.innerHTML = `
+          <div class="repo-top">
+            <div style="display:flex;align-items:center;gap:7px;">
+              <span class="repo-name">${escapeHtml(r.name)}</span>
+              ${formatRepoVerTag(r.version)}
+            </div>
+            <span class="pages-status">repo</span>
+          </div>
+          ${r.description ? `<div style="font-size:0.78rem;color:var(--text);">${escapeHtml(r.description)}</div>` : ''}
+          <div class="repo-url">${escapeHtml(r.htmlUrl)}</div>
+          <div class="repo-long-menu${isMenuOpen ? ' open' : ''}">
+            <button type="button" class="sm" data-act="rename">Rename</button>
+            <button type="button" class="sm danger" data-act="del">Delete</button>
+          </div>
+        `;
+
+        attachLongPress(el, {
+          delay: 420,
+          onLongPress: () => {
+            state.openRepoPushCardMenu = state.openRepoPushCardMenu === r.name ? '' : r.name;
+            renderRepoPushPicker();
+          },
+          onTap: () => {
+            $('plainRepoNameInput').value = r.name;
+            syncPlainRepoHint();
+            appendLog('repoLogBox', `Selected target repository "${r.name}".`, 'info');
+          }
+        });
+
+        el.querySelector('[data-act="rename"]').onclick = () => promptRename(r.name);
+        el.querySelector('[data-act="del"]').onclick = () => promptDelete(r.name);
+        box.appendChild(el);
+      }
+    }
+
+    // --- REPOSITORIES LIST & ACTIONS ---
+    async function loadRepos() {
+      if (!state.connected) {
+        renderRepos();
+        renderRepoPushPicker();
+        syncDirRepoDropdown();
+        return;
+      }
+      try {
+        const list = await ghFetch('/user/repos?sort=updated&per_page=40&affiliation=owner');
+        const prevStates = new Map(state.repos.map((r) => [r.name, r.pagesState]));
+        state.repos = list.map((r) => ({
+          name: r.name,
+          description: r.description || '',
+          hasPages: r.has_pages,
+          pagesState: prevStates.get(r.name) || (r.has_pages ? 'checking' : 'none'),
+          pagesUrl: `https://${state.owner}.github.io/${r.name}/`,
+          htmlUrl: r.html_url,
+          branch: r.default_branch || 'main',
+          size: r.size || 0,
+          version: '…'
+        }));
+        renderRepos();
+        renderRepoPushPicker();
+        syncDirRepoDropdown();
+        syncPwaButtonLabel();
+        await Promise.all(state.repos.slice(0, 16).map(async (r) => {
+          r.version = await fetchRepoVersion(r.name, r.branch);
+          if (r.hasPages && !activePagesPolls.has(r.name)) {
+            r.pagesState = 'live';
+          }
+        }));
+        renderRepos();
+        renderRepoPushPicker();
+        syncDirRepoDropdown();
+      } catch (e) {
+        log(`Could not load repositories: ${e.message}`, 'err');
+      }
+    }
+
+    function renderRepos() {
+      const box = $('repoList');
+      const pwaOnlyRepos = state.repos.filter((r) => Boolean(r.hasPages));
+      if (!pwaOnlyRepos.length) {
+        box.innerHTML = '<div class="empty">No live GitHub Pages repositories found.</div>';
+        return;
+      }
+      box.innerHTML = '';
+      for (const r of pwaOnlyRepos) {
+        const isSelected = state.selectedRepo === r.name;
+        const isMenuOpen = state.openPwaCardMenu === r.name;
+        const item = document.createElement('div');
+        item.className = `repo-item${isSelected ? ' selected' : ''}`;
+        const pState = r.dry ? 'live' : (r.pagesState || (r.hasPages ? 'checking' : 'none'));
+        let statusBadge = `<span class="pages-status">repo</span>`;
+        if (r.dry) {
+          statusBadge = `<span class="pages-status live">dry-run</span>`;
+        } else if (pState === 'live') {
+          statusBadge = `<span class="pages-status live">● Live</span>`;
+        } else if (pState === 'building') {
+          statusBadge = `<span class="pages-status building"><span class="pulse"></span>Building…</span>`;
+        } else if (pState === 'checking') {
+          statusBadge = `<span class="pages-status building"><span class="pulse"></span>Checking…</span>`;
+        } else if (pState === 'err') {
+          statusBadge = `<span class="pages-status err">Build error</span>`;
+        }
+
+        const openDisabled = !r.dry && r.hasPages && (pState === 'building' || pState === 'checking');
+        const openLabel = pState === 'building' ? 'Building…' : (pState === 'checking' ? 'Checking…' : 'Open PWA');
+
+        item.innerHTML = `
+          <div class="repo-top">
+            <div style="display:flex;align-items:center;gap:7px;">
+              <span class="repo-name">${escapeHtml(r.name)}</span>
+              ${formatRepoVerTag(r.version)}
+            </div>
+            ${statusBadge}
+          </div>
+          ${r.description ? `<div style="font-size:0.78rem;color:var(--text);">${escapeHtml(r.description)}</div>` : ''}
+          <div class="repo-url">${escapeHtml(r.hasPages || r.dry ? r.pagesUrl : r.htmlUrl)}</div>
+          <div class="repo-long-menu${isMenuOpen ? ' open' : ''}">
+            <button type="button" class="sm primary" data-act="open" ${openDisabled ? 'disabled' : ''}>${openLabel}</button>
+            <button type="button" class="sm" data-act="copy">Copy Link</button>
+            <button type="button" class="sm" data-act="update">Update</button>
+            <button type="button" class="sm" data-act="dir">Directory</button>
+            <button type="button" class="sm" data-act="rollback">Rollback</button>
+            <button type="button" class="sm" data-act="desc">Description</button>
+            <button type="button" class="sm" data-act="rename">Rename</button>
+            <button type="button" class="sm" data-act="zip">Download .zip</button>
+            <button type="button" class="sm danger" data-act="del">Delete</button>
+          </div>
+        `;
+
+        attachLongPress(item, {
+          delay: 420,
+          onLongPress: () => {
+            state.openPwaCardMenu = state.openPwaCardMenu === r.name ? '' : r.name;
+            renderRepos();
+          },
+          onTap: () => {
+            state.selectedRepo = r.name;
+            $('pwaRepoInput').value = r.name;
+            syncPwaButtonLabel();
+          }
+        });
+
+        item.querySelector('[data-act="open"]').onclick = () => window.open(r.pagesUrl, '_blank', 'noopener');
+        item.querySelector('[data-act="copy"]').onclick = async (ev) => {
+          const btn = ev.currentTarget;
+          const ok = await copyTextToClipboard(r.pagesUrl);
+          btn.textContent = ok ? 'Copied ✓' : 'Copy failed';
+          log(ok ? `Copied link for "${r.name}": ${r.pagesUrl}` : `Could not copy automatically. Link: ${r.pagesUrl}`, ok ? 'ok' : 'err');
+          setTimeout(() => { btn.textContent = 'Copy Link'; }, 1600);
+        };
+        item.querySelector('[data-act="update"]').onclick = () => {
+          $('pwaRepoInput').value = r.name;
+          syncPwaButtonLabel();
+          log(`Selected "${r.name}" to update. Choose or drop a .zip archive.`, 'info');
+          $('pwaZipInput').click();
+        };
+        item.querySelector('[data-act="dir"]').onclick = () => openRepoInDirectory(r.name, r.branch);
+        item.querySelector('[data-act="rollback"]').onclick = () => rollbackRepo(r);
+        item.querySelector('[data-act="desc"]').onclick = () => promptDesc(r);
+        item.querySelector('[data-act="rename"]').onclick = () => promptRename(r.name);
+        item.querySelector('[data-act="zip"]').onclick = () => downloadRepoZip(r);
+        item.querySelector('[data-act="del"]').onclick = () => promptDelete(r.name);
+        box.appendChild(item);
+      }
+    }
+
+    async function rollbackRepo(repo) {
+      if (repo.dry || !state.connected) {
+        log(`[Dry-Run] Would roll back "${repo.name}" (${repo.branch}) to previous commit.`, 'info');
+        return;
+      }
+      if (!confirm(`Roll back "${repo.name}" on ${repo.branch} to its previous commit?`)) return;
+      try {
+        const refData = await ghFetch(`/repos/${state.owner}/${repo.name}/git/ref/heads/${repo.branch}`);
+        const headSha = refData.object.sha;
+        const headCommit = await ghFetch(`/repos/${state.owner}/${repo.name}/git/commits/${headSha}`);
+        const parentSha = headCommit.parents && headCommit.parents[0] && headCommit.parents[0].sha;
+        if (!parentSha) {
+          log(`No parent commit to roll back to in ${repo.name}.`, 'err');
+          return;
+        }
+        await ghFetch(`/repos/${state.owner}/${repo.name}/git/refs/heads/${repo.branch}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ sha: parentSha, force: true })
+        });
+        log(`Rolled back ${repo.name} (${headSha.slice(0, 7)} → ${parentSha.slice(0, 7)}).`, 'ok');
+        await loadRepos();
+      } catch (e) {
+        log(`Rollback failed: ${e.message}`, 'err');
+      }
+    }
+
+    async function downloadRepoZip(repo) {
+      if (repo.dry || !state.connected) {
+        log(`[Dry-Run] Would package ${repo.name} into ${repo.name}.zip.`, 'info');
+        return;
+      }
+      log(`Packaging ${repo.name} into .zip...`, 'info');
+      try {
+        const treeRes = await ghFetch(`/repos/${state.owner}/${repo.name}/git/trees/${repo.branch}?recursive=1`);
+        const blobs = (treeRes.tree || []).filter((n) => n.type === 'blob');
+        const zip = new JSZip();
+        for (const b of blobs) {
+          const blobData = await ghFetch(`/repos/${state.owner}/${repo.name}/git/blobs/${b.sha}`);
+          zip.file(b.path, blobData.content.replace(/[\r\n]+/g, ''), { base64: true });
+        }
+        const out = await zip.generateAsync({ type: 'blob' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(out);
+        a.download = `${repo.name}.zip`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        log(`Downloaded ${repo.name}.zip (${blobs.length} files).`, 'ok');
+      } catch (e) {
+        log(`Download failed: ${e.message}`, 'err');
+      }
+    }
+
+    function promptRename(name) {
+      state.renameTarget = name;
+      $('renameOldName').textContent = name;
+      $('renameNewInput').value = name;
+      setRenameStatus('');
+      openDialogEl($('renameModal'));
+    }
+
+    async function executeRename() {
+      const oldName = state.renameTarget;
+      const newName = slugify($('renameNewInput').value.trim());
+      if (!oldName || !newName) {
+        setRenameStatus('Enter a valid repository name.');
+        return;
+      }
+      if (newName === oldName) {
+        closeDialogEl($('renameModal'));
+        return;
+      }
+      const btn = $('confirmRenameBtn');
+      btn.disabled = true;
+      setRenameStatus('');
+
+      if (!state.connected) {
+        state.repos = state.repos.map((r) => r.name === oldName
+          ? { ...r, name: newName, pagesUrl: `https://${state.owner || 'username'}.github.io/${newName}/`, htmlUrl: `https://github.com/${state.owner || 'username'}/${newName}` }
+          : r);
+        if (state.selectedRepo === oldName || $('pwaRepoInput').value.trim() === oldName) {
+          $('pwaRepoInput').value = newName;
+        }
+        renderRepos();
+        renderRepoPushPicker();
+        syncDirRepoDropdown();
+        syncPwaButtonLabel();
+        log(`[Dry-Run] Renamed "${oldName}" → "${newName}".`, 'info');
+        btn.disabled = false;
+        closeDialogEl($('renameModal'));
+        return;
+      }
+
+      try {
+        await ghFetch(`/repos/${state.owner}/${oldName}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ name: newName })
+        });
+        log(`Renamed repository "${oldName}" → "${newName}".`, 'ok');
+        closeDialogEl($('renameModal'));
+        await loadRepos();
+      } catch (e) {
+        setRenameStatus(e.message || 'Rename failed.');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function setRenameStatus(msg) {
+      const el = $('renameStatus');
+      if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+      el.style.display = 'block';
+      el.style.background = 'var(--red-bg)';
+      el.style.color = 'var(--red)';
+      el.style.border = '1px solid rgba(248,81,73,0.4)';
+      el.textContent = msg;
+    }
+
+    function promptDelete(name) {
+      state.deleteTarget = name;
+      $('delTargetName').textContent = name;
+      $('delConfirmInput').value = '';
+      $('confirmDelBtn').disabled = true;
+      openDialogEl($('delModal'));
+    }
+
+    async function executeDelete() {
+      const target = state.deleteTarget;
+      closeDialogEl($('delModal'));
+      if (!target) return;
+      if (!state.connected) {
+        state.repos = state.repos.filter((r) => r.name !== target);
+        renderRepos();
+        renderRepoPushPicker();
+        syncDirRepoDropdown();
+        log(`[Dry-Run] Removed ${target}.`, 'info');
+        return;
+      }
+      try {
+        await ghFetch(`/repos/${state.owner}/${target}`, { method: 'DELETE' });
+        log(`Deleted repository ${state.owner}/${target}.`, 'ok');
+        await loadRepos();
+      } catch (e) {
+        log(`Delete failed: ${e.message}`, 'err');
+      }
+    }
+
+    function promptDesc(repo) {
+      state.descTarget = repo.name;
+      $('descTargetName').textContent = repo.name;
+      $('descInput').value = repo.description || '';
+      openDialogEl($('descModal'));
+    }
+
+    async function saveRepoDesc() {
+      const target = state.descTarget;
+      const desc = $('descInput').value.trim();
+      if (!target) return;
+      if (!state.connected) {
+        state.repos = state.repos.map((r) => r.name === target ? { ...r, description: desc } : r);
+        renderRepos();
+        log(`[Dry-Run] Updated description for "${target}".`, 'info');
+        closeDialogEl($('descModal'));
+        return;
+      }
+      try {
+        await ghFetch(`/repos/${state.owner}/${target}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ description: desc })
+        });
+        log(`Updated GitHub description for "${target}".`, 'ok');
+        closeDialogEl($('descModal'));
+        await loadRepos();
+      } catch (e) {
+        log(`Description update failed: ${e.message}`, 'err');
+      }
+    }
+
+    // --- TAB 3: TOUCH-FRIENDLY FILE & FOLDER MANAGER ---
+    function isRepoEmpty(r) {
+      return Boolean(r && r._confirmedEmpty === true);
+    }
+
+    function syncDirRepoDropdown() {
+      const grid = $('dirRepoCardGrid');
+      if (!grid) return;
+      if (!state.repos.length) {
+        grid.innerHTML = '<div class="empty">No repositories loaded yet.</div>';
+        return;
+      }
+      grid.innerHTML = '';
+      for (const r of state.repos) {
+        const emptyRepo = isRepoEmpty(r);
+        const active = !emptyRepo && state.dirRepo === r.name;
+        const isMenuOpen = state.openDirCardMenu === r.name;
+        const card = document.createElement('div');
+        card.className = `repo-item compact${active ? ' selected' : ''}`;
+        card.style.cursor = emptyRepo ? 'not-allowed' : 'pointer';
+        if (emptyRepo) card.style.opacity = '0.58';
+        card.innerHTML = `
+          <div class="repo-top">
+            <div style="display:flex;align-items:center;gap:7px;">
+              <span class="repo-name">${escapeHtml(r.name)}</span>
+              ${formatRepoVerTag(r.version)}
+            </div>
+            <span class="pages-status">${emptyRepo ? 'empty repo' : (r.hasPages ? 'pages' : 'repo')}</span>
+          </div>
+          ${r.description ? `<div style="font-size:0.78rem;color:var(--text);">${escapeHtml(r.description)}</div>` : ''}
+          <div class="repo-url">${escapeHtml(r.htmlUrl)}</div>
+          <div class="repo-long-menu${isMenuOpen ? ' open' : ''}">
+            <button type="button" class="sm" data-act="rename">Rename</button>
+            <button type="button" class="sm danger" data-act="del">Delete</button>
+          </div>
+        `;
+
+        attachLongPress(card, {
+          delay: 420,
+          onLongPress: () => {
+            state.openDirCardMenu = state.openDirCardMenu === r.name ? '' : r.name;
+            syncDirRepoDropdown();
+          },
+          onTap: () => selectDirRepo(r.name, r.branch)
+        });
+
+        card.querySelector('[data-act="rename"]').onclick = () => promptRename(r.name);
+        card.querySelector('[data-act="del"]').onclick = () => promptDelete(r.name);
+        grid.appendChild(card);
+      }
+    }
+
+    // Opens a repo in the Directory tab. Asks before throwing away uncommitted edits.
+    async function selectDirRepo(repoName, branch) {
+      const repoObj = state.repos.find((r) => r.name === repoName);
+      if (isRepoEmpty(repoObj)) {
+        appendLog('dirLogBox', `Cannot open "${repoName}" in Directory because the repository is empty. Push files via Repo Push first.`, 'err');
+        return;
+      }
+      if (state.dirDirty && state.dirRepo) {
+        const ok = window.confirm(`Discard uncommitted changes in "${state.dirRepo}"?`);
+        if (!ok) return;
+      }
+      state.dirRepo = repoName;
+      state.dirBranch = branch || (repoObj && repoObj.branch) || 'main';
+      syncDirRepoDropdown();
+      await loadDirectoryTree();
+    }
+
+    async function openRepoInDirectory(repoName, branch = 'main') {
+      setTab('dir');
+      await selectDirRepo(repoName, branch);
+    }
+
+    let dirLoadSeq = 0;
+
+    async function loadDirectoryTree(opts = {}) {
+      const repoName = state.dirRepo;
+      if (!repoName) {
+        appendLog('dirLogBox', 'Select a repository first.', 'err');
+        return;
+      }
+      const keepView = Boolean(opts.keepView);
+      const seq = ++dirLoadSeq; // a newer load makes this one stale
+      const repoObj = state.repos.find((r) => r.name === repoName);
+      const prevOpen = keepView ? [...(state.dirOpenFolders || [])] : [];
+      const prevPath = keepView ? (state.dirCurrentPath || '') : '';
+
+      state.dirBranch = (repoObj && repoObj.branch) || state.settings.defaultBranch || 'main';
+      state.dirCurrentPath = '';
+      state.dirOpenFolders = [];
+      state.dirSelectedItem = null;
+      state.dirDirty = false;
+      state.dirTruncated = false;
+      state.dirExtraEntries = [];
+      $('commitDirBtn').disabled = true;
+      if (!keepView) {
+        state.dirItems = [];
+        state.dirLoading = true;
+      }
+      renderDirectoryBrowser();
+
+      if (!state.connected) {
+        // Seed sample touch-testable files/folders in dry-run mode
+        state.dirItems = [
+          { path: 'index.html', name: 'index.html', type: 'file', size: 2048, sha: '' },
+          { path: 'manifest.json', name: 'manifest.json', type: 'file', size: 512, sha: '' },
+          { path: 'sw.js', name: 'sw.js', type: 'file', size: 840, sha: '' },
+          { path: 'assets', name: 'assets', type: 'folder', size: 0, sha: '' },
+          { path: 'assets/icon-192.png', name: 'icon-192.png', type: 'file', size: 1420, sha: '' },
+          { path: 'src/app.js', name: 'app.js', type: 'file', size: 3100, sha: '' }
+        ];
+        state.dirLoading = false;
+        appendLog('dirLogBox', `[Dry-Run] Loaded sample file tree for "${repoName}".`, 'info');
+        renderDirectoryBrowser();
+        return;
+      }
+
+      try {
+        appendLog('dirLogBox', `Loading tree for ${state.owner}/${repoName} (${state.dirBranch})...`, 'info');
+        let treeRes = null;
+        try {
+          treeRes = await ghFetch(`/repos/${state.owner}/${repoName}/git/trees/${encodeURIComponent(state.dirBranch)}?recursive=1`);
+        } catch (e) {
+          if (seq !== dirLoadSeq) return;
+          if (e.status === 409 || e.status === 404) {
+            const targetRepo = state.repos.find((item) => item.name === repoName);
+            if (targetRepo) targetRepo._confirmedEmpty = true;
+            state.dirItems = [];
+            state.dirRepo = '';
+            state.dirLoading = false;
+            syncDirRepoDropdown();
+            appendLog('dirLogBox', `Repository "${repoName}" has no commits or files yet and cannot be opened in Directory until files are pushed.`, 'err');
+            renderDirectoryBrowser();
+            return;
+          }
+          throw e;
+        }
+        if (seq !== dirLoadSeq || state.dirRepo !== repoName) return; // user moved on
+
+        const raw = treeRes.tree || [];
+        const folderSet = new Set();
+        const items = [];
+        const extras = [];
+
+        for (const node of raw) {
+          if (node.type === 'tree') folderSet.add(node.path);
+          if (node.type === 'commit') {
+            // Submodule pointer: not editable here, but must survive a commit.
+            extras.push({ path: node.path, mode: node.mode || '160000', type: 'commit', sha: node.sha });
+          }
+          if (node.type === 'blob') {
+            const parts = node.path.split('/');
+            for (let i = 1; i < parts.length; i++) {
+              folderSet.add(parts.slice(0, i).join('/'));
+            }
+            items.push({
+              path: node.path,
+              name: parts[parts.length - 1],
+              type: 'file',
+              size: node.size || 0,
+              sha: node.sha || '',
+              mode: node.mode || '100644'
+            });
+          }
+        }
+        for (const fPath of folderSet) {
+          const parts = fPath.split('/');
+          items.push({
+            path: fPath,
+            name: parts[parts.length - 1],
+            type: 'folder',
+            size: 0,
+            sha: ''
+          });
+        }
+        if (repoObj) repoObj._confirmedEmpty = false;
+        state.dirItems = items;
+        state.dirExtraEntries = extras;
+        state.dirTruncated = Boolean(treeRes.truncated);
+        state.dirLoading = false;
+        if (keepView) {
+          state.dirOpenFolders = prevOpen.filter((p) => folderSet.has(p));
+          state.dirCurrentPath = folderSet.has(prevPath) ? prevPath : '';
+        }
+        appendLog('dirLogBox', `Loaded ${items.filter((i) => i.type === 'file').length} files across ${folderSet.size} folders.`, 'ok');
+        if (state.dirTruncated) {
+          appendLog('dirLogBox', 'This repository is too large for GitHub to list fully, so Commit is disabled to avoid deleting files you cannot see.', 'err');
+        }
+        renderDirectoryBrowser();
+      } catch (e) {
+        if (seq !== dirLoadSeq) return;
+        state.dirLoading = false;
+        renderDirectoryBrowser();
+        appendLog('dirLogBox', `Failed to load tree: ${e.message}`, 'err');
+      }
+    }
+
+    function getItemsAtPath(folderPath) {
+      const prefix = folderPath ? folderPath + '/' : '';
+      const map = new Map();
+
+      for (const item of state.dirItems) {
+        if (prefix && !item.path.startsWith(prefix)) continue;
+        const rest = prefix ? item.path.slice(prefix.length) : item.path;
+        if (!rest) continue;
+        const slashIdx = rest.indexOf('/');
+        if (slashIdx === -1) {
+          const key = `${item.type}:${item.path}`;
+          map.set(key, item);
+        } else {
+          const childFolderName = rest.slice(0, slashIdx);
+          const childFolderPath = prefix + childFolderName;
+          const key = `folder:${childFolderPath}`;
+          if (!map.has(key)) {
+            map.set(key, {
+              path: childFolderPath,
+              name: childFolderName,
+              type: 'folder',
+              size: 0,
+              sha: ''
+            });
+          }
+        }
+      }
+
+      return [...map.values()].sort((a, b) => {
+        if (a.type !== b.type) return a.type === 'folder' ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+    }
+
+    function markDirDirty() {
+      state.dirDirty = true;
+      $('commitDirBtn').disabled = Boolean(state.dirTruncated);
+    }
+
+    function isDirItemSelected(item) {
+      const sel = state.dirSelectedItem;
+      return Boolean(sel && item && sel.path === item.path && sel.type === item.type);
+    }
+
+    // Selection only toggles classes + the bar. It never rebuilds the rows, so a
+    // finger that is still down on a row keeps a live element under it.
+    function renderSelectionBar() {
+      const bar = $('dirSelectionBar');
+      if (!bar) return;
+      const sel = state.dirSelectedItem;
+      bar.classList.toggle('active', Boolean(sel));
+      if (sel) {
+        $('selName').innerHTML = `Selected: <strong>${escapeHtml(sel.name)}${sel.type === 'folder' ? '/' : ''}</strong>`;
+      }
+      document.querySelectorAll('#dirList .fs-row').forEach((row) => {
+        row.classList.toggle('selected', Boolean(sel) && row.dataset.path === sel.path && row.dataset.type === sel.type);
+      });
+    }
+
+    function selectDirItem(item) {
+      state.dirSelectedItem = item;
+      state.dirSelectedAt = Date.now();
+      renderSelectionBar();
+    }
+
+    function clearDirSelection() {
+      if (!state.dirSelectedItem) return;
+      state.dirSelectedItem = null;
+      renderSelectionBar();
+    }
+
+    function moveItemToFolder(sourceItem, destFolderPath) {
+      if (!sourceItem) return;
+      const cleanDest = (destFolderPath || '').replace(/^\/+|\/+$/g, '');
+      if (sourceItem.type === 'folder') {
+        if (cleanDest === sourceItem.path || cleanDest.startsWith(sourceItem.path + '/')) {
+          appendLog('dirLogBox', `Cannot move "${sourceItem.name}" into itself or a subfolder.`, 'err');
+          return;
+        }
+        const newFolderPath = cleanDest ? `${cleanDest}/${sourceItem.name}` : sourceItem.name;
+        if (newFolderPath === sourceItem.path) return;
+        if (state.dirItems.some((it) => it.path === newFolderPath && it.path !== sourceItem.path)) {
+          appendLog('dirLogBox', `An item already exists at "${newFolderPath}".`, 'err');
+          return;
+        }
+        const oldPrefix = sourceItem.path + '/';
+        const newPrefix = newFolderPath + '/';
+        state.dirItems = state.dirItems.map((it) => {
+          if (it.path === sourceItem.path) {
+            return { ...it, path: newFolderPath, name: sourceItem.name };
+          }
+          if (it.path.startsWith(oldPrefix)) {
+            const updatedPath = newPrefix + it.path.slice(oldPrefix.length);
+            const parts = updatedPath.split('/');
+            return { ...it, path: updatedPath, name: parts[parts.length - 1] };
+          }
+          return it;
+        });
+        state.dirOpenFolders = (state.dirOpenFolders || []).map((path) =>
+          path === sourceItem.path || path.startsWith(oldPrefix)
+            ? (path === sourceItem.path ? newFolderPath : newPrefix + path.slice(oldPrefix.length))
+            : path
+        );
+        if (state.dirCurrentPath === sourceItem.path || state.dirCurrentPath.startsWith(oldPrefix)) {
+          state.dirCurrentPath = newFolderPath + state.dirCurrentPath.slice(sourceItem.path.length);
+        }
+        markDirDirty();
+        state.dirSelectedItem = { ...sourceItem, path: newFolderPath };
+        appendLog('dirLogBox', `Moved folder "${sourceItem.path}" → "${newFolderPath || '/'}".`, 'ok');
+      } else {
+        const newPath = cleanDest ? `${cleanDest}/${sourceItem.name}` : sourceItem.name;
+        if (newPath === sourceItem.path) return;
+        if (state.dirItems.some((it) => it.path === newPath)) {
+          appendLog('dirLogBox', `An item already exists at "${newPath}".`, 'err');
+          return;
+        }
+        state.dirItems = state.dirItems.map((it) =>
+          it.path === sourceItem.path && it.type === 'file'
+            ? { ...it, path: newPath, name: sourceItem.name }
+            : it
+        );
+        markDirDirty();
+        state.dirSelectedItem = { ...sourceItem, path: newPath };
+        appendLog('dirLogBox', `Moved file "${sourceItem.path}" → "${newPath || '/'}".`, 'ok');
+      }
+      renderSelectionBar();
+      renderDirectoryBrowser();
+    }
+
+    function renameDirItem(targetItem, newNameRaw) {
+      const newName = (newNameRaw || '').trim();
+      if (!targetItem || !newName || newName === '.' || newName === '..' || newName.includes('/')) {
+        appendLog('dirLogBox', 'Enter a valid name without slashes.', 'err');
+        return;
+      }
+      const parent = targetItem.path.includes('/')
+        ? targetItem.path.slice(0, targetItem.path.lastIndexOf('/'))
+        : '';
+      const newPath = parent ? `${parent}/${newName}` : newName;
+      if (newPath !== targetItem.path && state.dirItems.some((it) => it.path === newPath)) {
+        appendLog('dirLogBox', `An item already exists at "${newPath}".`, 'err');
+        return;
+      }
+
+      if (targetItem.type === 'folder') {
+        const oldPrefix = targetItem.path + '/';
+        const newPrefix = newPath + '/';
+        state.dirItems = state.dirItems.map((it) => {
+          if (it.path === targetItem.path) {
+            return { ...it, path: newPath, name: newName };
+          }
+          if (it.path.startsWith(oldPrefix)) {
+            const updatedPath = newPrefix + it.path.slice(oldPrefix.length);
+            const parts = updatedPath.split('/');
+            return { ...it, path: updatedPath, name: parts[parts.length - 1] };
+          }
+          return it;
+        });
+        state.dirOpenFolders = (state.dirOpenFolders || []).map((path) =>
+          path === targetItem.path || path.startsWith(oldPrefix)
+            ? newPath + path.slice(targetItem.path.length)
+            : path
+        );
+        if (state.dirCurrentPath === targetItem.path || state.dirCurrentPath.startsWith(oldPrefix)) {
+          state.dirCurrentPath = newPath + state.dirCurrentPath.slice(targetItem.path.length);
+        }
+      } else {
+        state.dirItems = state.dirItems.map((it) =>
+          it.path === targetItem.path && it.type === 'file'
+            ? { ...it, path: newPath, name: newName }
+            : it
+        );
+      }
+
+      markDirDirty();
+      state.dirSelectedItem = { ...targetItem, path: newPath, name: newName };
+      appendLog('dirLogBox', `Renamed "${targetItem.path}" → "${newPath}".`, 'ok');
+      renderSelectionBar();
+      renderDirectoryBrowser();
+    }
+
+    function deleteDirItem(targetItem) {
+      if (!targetItem) return;
+      if (targetItem.type === 'folder') {
+        const prefix = targetItem.path + '/';
+        state.dirItems = state.dirItems.filter(
+          (it) => it.path !== targetItem.path && !it.path.startsWith(prefix)
+        );
+        state.dirOpenFolders = (state.dirOpenFolders || []).filter((path) => path !== targetItem.path && !path.startsWith(prefix));
+        if (state.dirCurrentPath === targetItem.path || state.dirCurrentPath.startsWith(prefix)) {
+          state.dirCurrentPath = targetItem.path.includes('/') ? targetItem.path.slice(0, targetItem.path.lastIndexOf('/')) : '';
+        }
+      } else {
+        state.dirItems = state.dirItems.filter(
+          (it) => !(it.path === targetItem.path && it.type === 'file')
+        );
+      }
+      markDirDirty();
+      if (state.dirSelectedItem && state.dirSelectedItem.path === targetItem.path) {
+        state.dirSelectedItem = null;
+        renderSelectionBar();
+      }
+      appendLog('dirLogBox', `Deleted ${targetItem.type} "${targetItem.path}".`, 'ok');
+      renderDirectoryBrowser();
+    }
+
+    // --- Row gestures (tap / long-press / drag) for the Directory list ---
+    // One pointer-based path for mouse, touch and pen. Rows are NOT draggable=true:
+    // native HTML5 drag fights touch long-press and cancels the pointer mid-gesture.
+    let dirGestureSuppressUntil = 0;
+    let dirTouchLock = false;
+    window.addEventListener('touchmove', (e) => {
+      // Once a touch hold has fired, keep the page from panning so the drag can finish.
+      if (dirTouchLock && e.cancelable) e.preventDefault();
+    }, { passive: false });
+
+    function attachRowGestures(el, { onTap, onLongPress, onDragStart, onDragMove, onDragEnd, holdMs = 420 }) {
+      let pid = null;
+      let sx = 0;
+      let sy = 0;
+      let timer = null;
+      let held = false;
+      let dragging = false;
+      let scrolled = false;
+      let suppressClick = false;
+      let isTouch = false;
+
+      function finish() {
+        clearTimeout(timer);
+        timer = null;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        dirTouchLock = false;
+        if (held || dragging) dirGestureSuppressUntil = Date.now() + 500;
+        pid = null;
+      }
+      function onMove(e) {
+        if (e.pointerId !== pid || scrolled) return;
+        const dist = Math.hypot(e.clientX - sx, e.clientY - sy);
+        if (!dragging) {
+          if (!held && isTouch && dist > 14) {
+            // Finger is swiping (page scroll), not holding.
+            scrolled = true;
+            clearTimeout(timer);
+            timer = null;
+            return;
+          }
+          const startDrag = held ? dist > 8 : (!isTouch && dist > 6);
+          if (startDrag) {
+            dragging = true;
+            suppressClick = true;
+            clearTimeout(timer);
+            timer = null;
+            if (isTouch) dirTouchLock = true;
+            if (onDragStart) onDragStart(e);
+          }
+        }
+        if (dragging) {
+          e.preventDefault();
+          if (onDragMove) onDragMove(e);
+        }
+      }
+      function onUp(e) {
+        if (e.pointerId !== pid) return;
+        if (dragging && onDragEnd) onDragEnd(e);
+        finish();
+      }
+      function onCancel(e) {
+        if (e.pointerId !== pid) return;
+        if (dragging && onDragEnd) onDragEnd(null); // cancelled: never drop
+        finish();
+      }
+
+      el.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (pid !== null) finish();
+        pid = e.pointerId;
+        sx = e.clientX;
+        sy = e.clientY;
+        isTouch = e.pointerType !== 'mouse';
+        held = false;
+        dragging = false;
+        scrolled = false;
+        suppressClick = false;
+        timer = setTimeout(() => {
+          timer = null;
+          if (pid === null || scrolled || dragging) return;
+          held = true;
+          suppressClick = true;
+          if (isTouch) dirTouchLock = true;
+          try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) {}
+          if (onLongPress) onLongPress(e);
+        }, holdMs);
+        window.addEventListener('pointermove', onMove, { passive: false });
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onCancel);
+      });
+
+      el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        if (suppressClick) {
+          suppressClick = false;
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        e.dirRowHandled = true; // the outside-tap handler must leave this one alone
+        if (onTap) onTap(e);
+      });
+    }
+
+    function buildCascadeRows(folderPath, depth, container) {
+      const items = getItemsAtPath(folderPath);
+      const openSet = new Set(state.dirOpenFolders || []);
+      for (const item of items) {
+        const isFolder = item.type === 'folder';
+        const isOpen = isFolder && openSet.has(item.path);
+
+        const row = document.createElement('div');
+        row.className = `fs-row${isFolder ? ' folder' : ''}${isOpen ? ' open-folder' : ''}${isDirItemSelected(item) ? ' selected' : ''}`;
+        row.style.marginLeft = `${depth * 18}px`;
+        row.dataset.path = item.path;
+        row.dataset.type = item.type;
+        if (isFolder) row.dataset.folderPath = item.path;
+
+        row.innerHTML = `
+          <div class="fs-main">
+            <span class="fs-icon" style="color:${isFolder ? 'var(--copper)' : 'var(--sky)'};">${isFolder ? (isOpen ? '▾' : '▸') : '•'}</span>
+            <span class="fs-name">${escapeHtml(item.name)}${isFolder ? '/' : ''}</span>
+          </div>
+          <div class="fs-actions">
+            <span class="fs-meta">${isFolder ? '' : escapeHtml(fmtBytes(item.size))}</span>
+          </div>
+        `;
+
+        let ghostEl = null;
+        const clearDropHighlight = () => {
+          document.querySelectorAll('#dirList .drag-over').forEach((n) => n.classList.remove('drag-over'));
+        };
+        const endDrag = () => {
+          if (ghostEl && ghostEl.parentNode) ghostEl.parentNode.removeChild(ghostEl);
+          ghostEl = null;
+          row.classList.remove('dragging');
+          clearDropHighlight();
+        };
+        const dropRowAt = (x, y) => {
+          const hit = document.elementFromPoint(x, y);
+          const target = hit && hit.closest ? hit.closest('#dirList .fs-row.folder') : null;
+          if (!target) return null;
+          const dest = target.dataset.folderPath;
+          if (dest === item.path) return null;
+          if (isFolder && dest.startsWith(item.path + '/')) return null;
+          return target;
+        };
+
+        attachRowGestures(row, {
+          holdMs: 420,
+          onDragStart: (ev) => {
+            row.classList.add('dragging');
+            ghostEl = document.createElement('div');
+            ghostEl.className = 'drag-ghost';
+            ghostEl.textContent = item.name;
+            ghostEl.style.left = `${ev.clientX}px`;
+            ghostEl.style.top = `${ev.clientY}px`;
+            document.body.appendChild(ghostEl);
+          },
+          onDragMove: (ev) => {
+            if (ghostEl) {
+              ghostEl.style.left = `${ev.clientX}px`;
+              ghostEl.style.top = `${ev.clientY}px`;
+            }
+            if (ev.clientY < 80) window.scrollBy(0, -14);
+            else if (ev.clientY > window.innerHeight - 80) window.scrollBy(0, 14);
+            clearDropHighlight();
+            const target = dropRowAt(ev.clientX, ev.clientY);
+            if (target) target.classList.add('drag-over');
+          },
+          onDragEnd: (ev) => {
+            const target = ev ? dropRowAt(ev.clientX, ev.clientY) : null;
+            endDrag();
+            if (target) {
+              moveItemToFolder(item, target.dataset.folderPath);
+              clearDirSelection(); // a finished drag leaves nothing selected
+            }
+          },
+          onLongPress: () => {
+            if (isDirItemSelected(item)) clearDirSelection();
+            else selectDirItem(item);
+          },
+          onTap: () => {
+            if (isFolder) {
+              clearDirSelection(); // tapping elsewhere closes the action bar
+              const currentOpen = new Set(state.dirOpenFolders || []);
+              if (currentOpen.has(item.path)) {
+                currentOpen.delete(item.path);
+                for (const p of [...currentOpen]) {
+                  if (p.startsWith(item.path + '/')) currentOpen.delete(p);
+                }
+                if (state.dirCurrentPath === item.path || state.dirCurrentPath.startsWith(item.path + '/')) {
+                  state.dirCurrentPath = item.path.includes('/')
+                    ? item.path.slice(0, item.path.lastIndexOf('/'))
+                    : '';
+                }
+              } else {
+                currentOpen.add(item.path);
+                state.dirCurrentPath = item.path;
+              }
+              state.dirOpenFolders = [...currentOpen];
+              renderDirectoryBrowser();
+            } else if (isDirItemSelected(item)) {
+              clearDirSelection();
+            } else {
+              selectDirItem(item);
+            }
+          }
+        });
+
+        container.appendChild(row);
+        if (isFolder && isOpen) {
+          buildCascadeRows(item.path, depth + 1, container);
+        }
+      }
+    }
+
+    function renderDirectoryBrowser() {
+      const listEl = $('dirList');
+      if (!listEl) return;
+      if (state.dirLoading) {
+        listEl.innerHTML = '<div class="empty">Loading…</div>';
+      } else if (!state.dirRepo) {
+        listEl.innerHTML = '<div class="empty">Select a repository card above.</div>';
+      } else if (!state.dirItems.length) {
+        listEl.innerHTML = '<div class="empty">No files yet. Use Add File, Create Folder or Upload.</div>';
+      } else {
+        listEl.innerHTML = '';
+        buildCascadeRows('', 0, listEl);
+      }
+      renderSelectionBar();
+    }
+
+    // --- Upload into the Directory ---
+    const DIR_UPLOAD_MAX = 25 * 1024 * 1024; // keeps phones from running out of memory
+    let dirUploadFolder = '';
+
+    function requireDirRepo() {
+      const repoObj = state.repos.find((r) => r.name === state.dirRepo);
+      if (!state.dirRepo || isRepoEmpty(repoObj)) {
+        appendLog('dirLogBox', 'Select a non-empty repository before editing its directory.', 'err');
+        return false;
+      }
+      return true;
+    }
+
+    function dirParentPath(p) {
+      return p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+    }
+
+    // fromSelection: upload next to / into the selected item; otherwise into the current folder.
+    function startDirUpload(fromSelection) {
+      if (!requireDirRepo()) return;
+      const sel = state.dirSelectedItem;
+      dirUploadFolder = (fromSelection && sel)
+        ? (sel.type === 'folder' ? sel.path : dirParentPath(sel.path))
+        : (state.dirCurrentPath || '');
+      const input = $('dirUploadInput');
+      input.value = '';
+      input.click();
+    }
+
+    async function handleDirUpload(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length || !requireDirRepo()) return;
+      const repoAtStart = state.dirRepo;
+      const folder = dirUploadFolder || '';
+      const where = folder ? `${folder}/` : '/ (root)';
+      appendLog('dirLogBox', `Reading ${files.length} file${files.length === 1 ? '' : 's'} for ${where} ...`, 'info');
+
+      let added = 0;
+      let replaced = 0;
+      for (const file of files) {
+        const name = String(file.name || '').trim().replace(/[\\/]/g, '_');
+        if (!name || name === '.' || name === '..') {
+          appendLog('dirLogBox', 'Skipped a file with an unusable name.', 'err');
+          continue;
+        }
+        if (file.size > DIR_UPLOAD_MAX) {
+          appendLog('dirLogBox', `Skipped "${name}": ${fmtBytes(file.size)} is over the ${fmtBytes(DIR_UPLOAD_MAX)} limit.`, 'err');
+          continue;
+        }
+        const path = folder ? `${folder}/${name}` : name;
+        if (state.dirItems.some((i) => i.type === 'folder' && i.path === path)) {
+          appendLog('dirLogBox', `Skipped "${name}": a folder with that name already exists here.`, 'err');
+          continue;
+        }
+        let bytes;
+        try {
+          bytes = new Uint8Array(await file.arrayBuffer());
+        } catch (err) {
+          appendLog('dirLogBox', `Could not read "${name}": ${err && err.message ? err.message : err}`, 'err');
+          continue;
+        }
+        if (state.dirRepo !== repoAtStart) return; // repo switched while reading
+        const existing = state.dirItems.find((i) => i.type === 'file' && i.path === path);
+        state.dirItems = state.dirItems.filter((i) => !(i.type === 'file' && i.path === path));
+        state.dirItems.push({
+          path,
+          name,
+          type: 'file',
+          size: bytes.length,
+          sha: '',
+          mode: (existing && existing.mode) || '100644',
+          contentBytes: bytes
+        });
+        if (existing) replaced++; else added++;
+      }
+
+      if (!added && !replaced) return;
+      if (folder) {
+        const open = new Set(state.dirOpenFolders || []);
+        const parts = folder.split('/');
+        for (let i = 1; i <= parts.length; i++) open.add(parts.slice(0, i).join('/'));
+        state.dirOpenFolders = [...open];
+      }
+      markDirDirty();
+      const bits = [];
+      if (added) bits.push(`${added} added`);
+      if (replaced) bits.push(`${replaced} replaced`);
+      appendLog('dirLogBox', `Upload to ${where}: ${bits.join(', ')}. Tap Commit to save to GitHub.`, 'ok');
+      renderDirectoryBrowser();
+    }
+
+    function openFsModal(mode, item = null) {
+      if (!requireDirRepo()) return;
+      state.fsModalMode = mode;
+      state.fsModalTarget = item || state.dirSelectedItem;
+      $('fsNameField').style.display = 'none';
+      $('fsDestField').style.display = 'none';
+      $('fsContentField').style.display = 'none';
+
+      if (mode === 'new-folder') {
+        $('fsModalTitle').textContent = 'Create Folder';
+        $('fsModalDesc').textContent = `New folder inside "${state.dirCurrentPath || '/'}".`;
+        $('fsNameLabel').textContent = 'Folder Name';
+        $('fsNameInput').value = '';
+        $('fsNameField').style.display = 'block';
+      } else if (mode === 'new-file') {
+        $('fsModalTitle').textContent = 'Create File';
+        $('fsModalDesc').textContent = `New file inside "${state.dirCurrentPath || '/'}".`;
+        $('fsNameLabel').textContent = 'File Name';
+        $('fsNameInput').value = '';
+        $('fsContentInput').value = '';
+        $('fsNameField').style.display = 'block';
+        $('fsContentField').style.display = 'block';
+      } else if (mode === 'rename' && state.fsModalTarget) {
+        $('fsModalTitle').textContent = `Rename ${state.fsModalTarget.type === 'folder' ? 'Folder' : 'File'}`;
+        $('fsModalDesc').textContent = `Renaming "${state.fsModalTarget.path}".`;
+        $('fsNameLabel').textContent = 'New Name';
+        $('fsNameInput').value = state.fsModalTarget.name;
+        $('fsNameField').style.display = 'block';
+      } else if (mode === 'move' && state.fsModalTarget) {
+        $('fsModalTitle').textContent = `Move "${state.fsModalTarget.name}"`;
+        $('fsModalDesc').textContent = 'Choose a target folder:';
+        const folders = new Set(['']);
+        for (const it of state.dirItems) {
+          if (it.type === 'folder') folders.add(it.path);
+          if (it.path.includes('/')) {
+            const parts = it.path.split('/');
+            for (let i = 1; i < parts.length; i++) folders.add(parts.slice(0, i).join('/'));
+          }
+        }
+        const sel = $('fsDestSelect');
+        sel.innerHTML = '';
+        [...folders].sort().forEach((f) => {
+          const opt = document.createElement('option');
+          opt.value = f;
+          opt.textContent = f ? `${f}/` : '/ (root)';
+          sel.appendChild(opt);
+        });
+        $('fsDestField').style.display = 'block';
+      } else {
+        return;
+      }
+      openDialogEl($('fsActionModal'));
+    }
+
+    function createDirectoryFolder(rawName) {
+      if (!state.dirRepo) {
+        appendLog('dirLogBox', 'Select a repository before creating a folder.', 'err');
+        return false;
+      }
+      if (!Array.isArray(state.dirItems)) state.dirItems = [];
+
+      const folderName = String(rawName || '')
+        .trim()
+        .replace(/\\/g, '/')
+        .replace(/^\/+|\/+$/g, '')
+        .replace(/\/+/g, '/');
+      const parts = folderName.split('/');
+      if (!folderName || parts.some((part) => !part || part === '.' || part === '..')) {
+        appendLog('dirLogBox', 'Enter a valid folder name or relative folder path.', 'err');
+        return false;
+      }
+
+      const currentPath = String(state.dirCurrentPath || '').replace(/^\/+|\/+$/g, '');
+      const fullFolder = currentPath ? `${currentPath}/${folderName}` : folderName;
+      const folderParts = fullFolder.split('/');
+
+      const safeItems = state.dirItems.filter((item) => item && typeof item.path === 'string');
+      state.dirItems = safeItems;
+
+      if (safeItems.some((item) => item.path === fullFolder)) {
+        appendLog('dirLogBox', `An item already exists at "${fullFolder}".`, 'err');
+        return false;
+      }
+      for (let i = 1; i <= folderParts.length; i++) {
+        const path = folderParts.slice(0, i).join('/');
+        if (safeItems.some((item) => item.path === path && item.type === 'file')) {
+          appendLog('dirLogBox', `A file already exists at "${path}".`, 'err');
+          return false;
+        }
+      }
+
+      for (let i = 1; i <= folderParts.length; i++) {
+        const path = folderParts.slice(0, i).join('/');
+        if (!safeItems.some((item) => item.path === path && item.type === 'folder')) {
+          state.dirItems.push({
+            path,
+            name: folderParts[i - 1],
+            type: 'folder',
+            size: 0,
+            sha: ''
+          });
+        }
+      }
+
+      markDirDirty();
+      // Keep the containing folder expanded so the new folder is immediately visible.
+      if (currentPath) {
+        const open = new Set(state.dirOpenFolders || []);
+        open.add(currentPath);
+        state.dirOpenFolders = [...open];
+      }
+      appendLog('dirLogBox', `Added folder "${fullFolder}/".`, 'ok');
+      renderDirectoryBrowser();
+      return true;
+    }
+
+    function applyFsModal() {
+      const mode = state.fsModalMode;
+      const target = state.fsModalTarget;
+      try {
+        if (mode === 'new-folder') {
+          const created = createDirectoryFolder($('fsNameInput').value);
+          if (created) closeDialogEl($('fsActionModal'));
+          return;
+        }
+
+        closeDialogEl($('fsActionModal'));
+        if (mode === 'new-file') {
+          const fileName = $('fsNameInput').value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').replace(/\/+/g, '/');
+          if (!fileName || fileName.split('/').some((part) => !part || part === '.' || part === '..')) {
+            appendLog('dirLogBox', 'Enter a valid file name or relative file path.', 'err');
+            return;
+          }
+          const fullPath = state.dirCurrentPath ? `${state.dirCurrentPath}/${fileName}` : fileName;
+          const pathParts = fullPath.split('/');
+          const fileParentConflict = pathParts.slice(1, -1).some((_, index) => {
+            const parentPath = pathParts.slice(0, index + 1).join('/');
+            return state.dirItems.some((it) => it.path === parentPath && it.type === 'file');
+          });
+          if (fileParentConflict) {
+            appendLog('dirLogBox', 'A parent path is already a file.', 'err');
+            return;
+          }
+          if (state.dirItems.some((i) => i.path === fullPath && i.type === 'folder')) {
+            appendLog('dirLogBox', `A folder already exists at "${fullPath}".`, 'err');
+            return;
+          }
+          const bytes = new TextEncoder().encode($('fsContentInput').value || '');
+          state.dirItems = state.dirItems.filter((i) => !(i.type === 'file' && i.path === fullPath));
+          state.dirItems.push({
+            path: fullPath,
+            name: fullPath.split('/').pop(),
+            type: 'file',
+            size: bytes.length,
+            sha: '',
+            contentBytes: bytes
+          });
+          markDirDirty();
+          appendLog('dirLogBox', `Added file "${fullPath}" (${bytes.length} B).`, 'ok');
+          renderDirectoryBrowser();
+        } else if (mode === 'rename' && target) {
+          renameDirItem(target, $('fsNameInput').value);
+        } else if (mode === 'move' && target) {
+          moveItemToFolder(target, $('fsDestSelect').value);
+        }
+      } catch (error) {
+        console.error('Directory action failed:', error);
+        appendLog('dirLogBox', `Directory action failed: ${error && error.message ? error.message : error}`, 'err');
+      }
+    }
+
+    async function commitDirectoryChanges() {
+      if (!state.dirRepo) return;
+      if (state.dirTruncated) {
+        appendLog('dirLogBox', 'Commit is disabled: GitHub could not list this whole repository, so committing could delete files.', 'err');
+        return;
+      }
+      const filesToPush = state.dirItems.filter((i) => i.type === 'file');
+      const foldersToKeep = state.dirItems.filter((i) => i.type === 'folder');
+
+      if (!state.connected) {
+        appendLog('dirLogBox', `[Dry-Run] Would commit ${filesToPush.length} files to ${state.dirRepo} (${state.dirBranch}).`, 'info');
+        state.dirDirty = false;
+        $('commitDirBtn').disabled = true;
+        return;
+      }
+
+      try {
+        $('commitDirBtn').disabled = true;
+        appendLog('dirLogBox', `Committing ${filesToPush.length} files to ${state.owner}/${state.dirRepo}...`, 'info');
+
+        let refData = null;
+        let isEmptyRepo = false;
+        try {
+          refData = await ghFetch(`/repos/${state.owner}/${state.dirRepo}/git/ref/heads/${state.dirBranch}`);
+        } catch (e) {
+          if (e.status === 404 || e.status === 409) {
+            isEmptyRepo = true;
+          } else {
+            throw e;
+          }
+        }
+
+        // Git stores blobs, not empty directories. Keep each empty leaf folder
+        // in Git with its own .gitkeep so folder-only and empty-repo commits work.
+        const effectiveFiles = [...filesToPush];
+        const knownFiles = new Set(effectiveFiles.map((file) => file.path));
+        const folderPaths = [...new Set(foldersToKeep.map((folder) => folder.path))]
+          .sort((a, b) => a.length - b.length);
+        for (const folderPath of folderPaths) {
+          const hasFile = effectiveFiles.some((file) => file.path.startsWith(folderPath + '/'));
+          const hasChildFolder = folderPaths.some((other) => other !== folderPath && other.startsWith(folderPath + '/'));
+          if (!hasFile && !hasChildFolder) {
+            const placeholderPath = `${folderPath}/.gitkeep`;
+            if (!knownFiles.has(placeholderPath)) {
+              effectiveFiles.push({
+                path: placeholderPath,
+                name: '.gitkeep',
+                type: 'file',
+                size: 0,
+                sha: '',
+                contentBytes: new TextEncoder().encode('Folder placeholder created by PWA Kitchen.\n')
+              });
+              knownFiles.add(placeholderPath);
+            }
+          }
+        }
+        if (!effectiveFiles.length) {
+          effectiveFiles.push({
+            path: '.gitkeep',
+            name: '.gitkeep',
+            type: 'file',
+            size: 0,
+            sha: '',
+            contentBytes: new TextEncoder().encode('Initialized by PWA Kitchen.\n')
+          });
+        }
+
+        const treeItems = [];
+        for (const f of effectiveFiles) {
+          if (f.contentBytes) {
+            const blob = await ghFetch(`/repos/${state.owner}/${state.dirRepo}/git/blobs`, {
+              method: 'POST',
+              body: JSON.stringify({ content: uint8ToBase64(f.contentBytes), encoding: 'base64' })
+            });
+            treeItems.push({ path: f.path, mode: f.mode || '100644', type: 'blob', sha: blob.sha });
+          } else if (f.sha) {
+            treeItems.push({ path: f.path, mode: f.mode || '100644', type: 'blob', sha: f.sha });
+          } else {
+            const blob = await ghFetch(`/repos/${state.owner}/${state.dirRepo}/git/blobs`, {
+              method: 'POST',
+              body: JSON.stringify({ content: uint8ToBase64(new Uint8Array(0)), encoding: 'base64' })
+            });
+            treeItems.push({ path: f.path, mode: f.mode || '100644', type: 'blob', sha: blob.sha });
+          }
+        }
+
+        for (const extra of (state.dirExtraEntries || [])) {
+          treeItems.push({ path: extra.path, mode: extra.mode, type: extra.type, sha: extra.sha });
+        }
+
+        if (!treeItems.length) throw new Error('Nothing to commit: resulting Git tree is empty.');
+        const tree = await ghFetch(`/repos/${state.owner}/${state.dirRepo}/git/trees`, {
+          method: 'POST',
+          body: JSON.stringify({ tree: treeItems })
+        });
+
+        const parentList = (!isEmptyRepo && refData && refData.object && refData.object.sha) ? [refData.object.sha] : [];
+        const commit = await ghFetch(`/repos/${state.owner}/${state.dirRepo}/git/commits`, {
+          method: 'POST',
+          body: JSON.stringify({
+            message: 'Update directory via PWA Kitchen',
+            tree: tree.sha,
+            parents: parentList
+          })
+        });
+
+        if (isEmptyRepo) {
+          try {
+            await ghFetch(`/repos/${state.owner}/${state.dirRepo}/git/refs`, {
+              method: 'POST',
+              body: JSON.stringify({ ref: `refs/heads/${state.dirBranch}`, sha: commit.sha })
+            });
+          } catch (e) {
+            await ghFetch(`/repos/${state.owner}/${state.dirRepo}/git/refs/heads/${state.dirBranch}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ sha: commit.sha, force: true })
+            });
+          }
+        } else {
+          await ghFetch(`/repos/${state.owner}/${state.dirRepo}/git/refs/heads/${state.dirBranch}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ sha: commit.sha, force: true })
+          });
+        }
+
+        state.dirDirty = false;
+        appendLog('dirLogBox', `Committed tree ${commit.sha.slice(0, 7)} successfully.`, 'ok');
+        await loadDirectoryTree({ keepView: true });
+      } catch (e) {
+        appendLog('dirLogBox', `Commit failed: ${e.message}`, 'err');
+        $('commitDirBtn').disabled = false;
+      }
+    }
+
+    // --- EVENT WIRING ---
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setTab(btn.dataset.tab));
+    });
+
+    const pwaDz = $('pwaDropzone');
+    pwaDz.addEventListener('click', () => $('pwaZipInput').click());
+    pwaDz.addEventListener('dragover', (e) => { e.preventDefault(); pwaDz.classList.add('drag'); });
+    pwaDz.addEventListener('dragleave', () => pwaDz.classList.remove('drag'));
+    pwaDz.addEventListener('drop', (e) => {
+      e.preventDefault();
+      pwaDz.classList.remove('drag');
+      if (e.dataTransfer.files[0]) handlePwaZip(e.dataTransfer.files[0]);
+    });
+    $('pwaZipInput').addEventListener('change', (e) => {
+      if (e.target.files[0]) handlePwaZip(e.target.files[0]);
+    });
+    $('pwaRepoInput').addEventListener('input', syncPwaButtonLabel);
+    $('deployPwaBtn').addEventListener('click', deployPwa);
+    $('clearPwaZipBtn').addEventListener('click', clearPwaZip);
+    $('refreshReposBtn').addEventListener('click', loadRepos);
+    $('refreshRepoPickerBtn').addEventListener('click', loadRepos);
+    $('refreshDirReposBtn').addEventListener('click', loadRepos);
+
+    const repoDz = $('repoDropzone');
+    repoDz.addEventListener('click', () => $('repoZipInput').click());
+    repoDz.addEventListener('dragover', (e) => { e.preventDefault(); repoDz.classList.add('drag'); });
+    repoDz.addEventListener('dragleave', () => repoDz.classList.remove('drag'));
+    repoDz.addEventListener('drop', (e) => {
+      e.preventDefault();
+      repoDz.classList.remove('drag');
+      if (e.dataTransfer.files[0]) handleRepoZip(e.dataTransfer.files[0]);
+    });
+    $('repoZipInput').addEventListener('change', (e) => {
+      if (e.target.files[0]) handleRepoZip(e.target.files[0]);
+    });
+    $('plainRepoNameInput').addEventListener('input', syncPlainRepoHint);
+    $('pushRepoBtn').addEventListener('click', pushPlainRepo);
+    $('clearRepoZipBtn').addEventListener('click', clearRepoZip);
+
+    $('newFolderBtn').addEventListener('click', () => openFsModal('new-folder'));
+    $('newFileBtn').addEventListener('click', () => openFsModal('new-file'));
+    $('selRenameBtn').addEventListener('click', () => openFsModal('rename', state.dirSelectedItem));
+    $('selMoveBtn').addEventListener('click', () => openFsModal('move', state.dirSelectedItem));
+    $('selUploadBtn').addEventListener('click', () => startDirUpload(true));
+    $('uploadDirBtn').addEventListener('click', () => startDirUpload(false));
+    $('dirUploadInput').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []); // copy before resetting the input
+      e.target.value = '';
+      try {
+        await handleDirUpload(files);
+      } catch (err) {
+        appendLog('dirLogBox', `Upload failed: ${err && err.message ? err.message : err}`, 'err');
+      }
+    });
+    $('selDeleteBtn').addEventListener('click', () => {
+      const target = state.dirSelectedItem;
+      if (!target) return;
+      if (target.type === 'folder') {
+        const count = state.dirItems.filter((i) => i.type === 'file' && i.path.startsWith(target.path + '/')).length;
+        if (count > 0 && !window.confirm(`Delete "${target.name}/" and the ${count} file${count === 1 ? '' : 's'} inside it? Nothing is saved until you Commit.`)) return;
+      }
+      deleteDirItem(target);
+    });
+
+    // Tap anywhere outside the action bar (and outside a row's own handler) collapses it.
+    document.addEventListener('click', (e) => {
+      if (!state.dirSelectedItem) return;
+      if (e.dirRowHandled) return;
+      if (Date.now() < dirGestureSuppressUntil) return; // the release that ends a long-press / drag
+      const t = e.target;
+      if (t && t.closest && (t.closest('#dirSelectionBar') || t.closest('dialog'))) return;
+      clearDirSelection();
+    });
+    $('cancelFsModalBtn').addEventListener('click', () => closeDialogEl($('fsActionModal')));
+    $('confirmFsModalBtn').addEventListener('click', applyFsModal);
+    $('commitDirBtn').addEventListener('click', commitDirectoryChanges);
+
+    // Settings Modal
+    $('openSettingsBtn').addEventListener('click', () => {
+      $('settingsVerText').textContent = APP_VERSION;
+      $('defaultBranchInput').value = state.settings.defaultBranch;
+      $('autoPagesChk').checked = state.settings.autoPages;
+      openDialogEl($('settingsModal'));
+    });
+    $('closeSettingsBtn').addEventListener('click', () => closeDialogEl($('settingsModal')));
+    $('saveSettingsBtn').addEventListener('click', () => {
+      saveSettings();
+      closeDialogEl($('settingsModal'));
+    });
+    $('clearCacheBtn').addEventListener('click', async () => {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      log('Cleared Service Worker caches.', 'ok');
+    });
+
+    // GitHub Auth Modal
+    const openAuthModal = async () => {
+      $('connStatus').style.display = 'none';
+      const saved = await loadEncryptedCreds();
+      $('ghUserInput').value = state.owner || (saved && saved.owner) || '';
+      $('ghTokenInput').value = state.token || (saved && saved.token) || '';
+      $('rememberCredsChk').checked = Boolean(saved || !state.token);
+      openDialogEl($('connModal'));
+    };
+    ['chkIndex', 'chkManifest', 'chkSw'].forEach((id) => {
+      $(id).addEventListener('click', () => {
+        if (!badgeStatus[id]) return;
+        badgeStatus[id].expanded = !badgeStatus[id].expanded;
+        renderIndicatorBadge(id);
+      });
+    });
+
+    const toggleConnMenu = (e) => {
+      e.stopPropagation();
+      const pop = $('connMenuPopover');
+      const pill = $('connPill');
+      const isOpen = pop.style.display === 'block';
+      if (isOpen) {
+        pop.style.display = 'none';
+        pill.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      const rect = pill.getBoundingClientRect();
+      pop.style.display = 'block';
+      pop.style.top = `${Math.min(window.innerHeight - 130, rect.bottom + 6)}px`;
+      pop.style.left = `${Math.max(10, Math.min(window.innerWidth - 205, rect.left))}px`;
+      $('connMenuDryBtn').textContent = state.connected ? 'Switch to Dry-Run' : 'Dry-Run Active';
+      $('connMenuDryBtn').disabled = !state.connected;
+      pill.setAttribute('aria-expanded', 'true');
+    };
+    $('connPill').addEventListener('click', toggleConnMenu);
+    $('connMenuAuthBtn').addEventListener('click', () => {
+      $('connMenuPopover').style.display = 'none';
+      $('connPill').setAttribute('aria-expanded', 'false');
+      openAuthModal();
+    });
+    $('connMenuRefreshBtn').addEventListener('click', async () => {
+      $('connMenuPopover').style.display = 'none';
+      $('connPill').setAttribute('aria-expanded', 'false');
+      await loadRepos();
+    });
+    $('connMenuDryBtn').addEventListener('click', () => {
+      $('connMenuPopover').style.display = 'none';
+      $('connPill').setAttribute('aria-expanded', 'false');
+      state.connected = false;
+      state.token = '';
+      updateConnUI();
+      loadRepos();
+      log('Switched to Dry-Run Mode.', 'info');
+    });
+    document.addEventListener('click', (e) => {
+      const pop = $('connMenuPopover');
+      if (pop && pop.style.display === 'block' && !pop.contains(e.target) && e.target !== $('connPill') && !$('connPill').contains(e.target)) {
+        pop.style.display = 'none';
+        $('connPill').setAttribute('aria-expanded', 'false');
+      }
+    });
+    $('cancelConnBtn').addEventListener('click', () => closeDialogEl($('connModal')));
+    $('forgetCredsBtn').addEventListener('click', () => {
+      clearSavedCreds();
+      state.token = '';
+      state.owner = '';
+      state.connected = false;
+      state.repos = [];
+      $('ghUserInput').value = '';
+      $('ghTokenInput').value = '';
+      updateConnUI();
+      renderRepos();
+      renderRepoPushPicker();
+      syncDirRepoDropdown();
+      log('Cleared saved encrypted credentials.');
+      closeDialogEl($('connModal'));
+    });
+    $('saveConnBtn').addEventListener('click', async () => {
+      const btn = $('saveConnBtn');
+      const rawToken = $('ghTokenInput').value.trim();
+      const rawOwner = $('ghUserInput').value.trim();
+      if (!rawToken) {
+        const el = $('connStatus');
+        el.style.display = 'block';
+        el.textContent = 'Paste a GitHub Personal Access Token first.';
+        return;
+      }
+      btn.disabled = true;
+      try {
+        await connectGitHub(rawToken, rawOwner, $('rememberCredsChk').checked);
+        closeDialogEl($('connModal'));
+      } catch (e) {
+        const el = $('connStatus');
+        el.style.display = 'block';
+        el.textContent = e.message || 'Could not verify token with GitHub.';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $('cancelRenameBtn').addEventListener('click', () => closeDialogEl($('renameModal')));
+    $('confirmRenameBtn').addEventListener('click', executeRename);
+    $('delConfirmInput').addEventListener('input', (e) => {
+      $('confirmDelBtn').disabled = e.target.value.trim() !== state.deleteTarget;
+    });
+    $('cancelDelBtn').addEventListener('click', () => closeDialogEl($('delModal')));
+    $('confirmDelBtn').addEventListener('click', executeDelete);
+    $('cancelDescBtn').addEventListener('click', () => closeDialogEl($('descModal')));
+    $('saveDescBtn').addEventListener('click', saveRepoDesc);
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      state.deferredPrompt = e;
+      $('installAppBtn').style.display = 'inline-block';
+    });
+    $('installAppBtn').addEventListener('click', async () => {
+      if (!state.deferredPrompt) return;
+      state.deferredPrompt.prompt();
+      await state.deferredPrompt.userChoice;
+      state.deferredPrompt = null;
+      $('installAppBtn').style.display = 'none';
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    (async () => {
+      loadSettings();
+      $('appVersionBadge').textContent = APP_VERSION;
+      $('appVersionBadge').classList.toggle('populated', Boolean(APP_VERSION && APP_VERSION.trim()));
+      resetIndicatorBadges();
+      renderDirectoryBrowser();
+      const saved = await loadEncryptedCreds();
+      if (saved && saved.token) {
+        log('Restoring encrypted GitHub credentials...', 'info');
+        try {
+          await connectGitHub(saved.token, saved.owner, true);
+        } catch {}
+      }
+    })();
+  </script>
+</body>
+</html>
